@@ -36,6 +36,9 @@ struct ScanResult {
 // Run a safe scan and return the result.  Does not modify Vortex memory.
 ScanResult scan();
 
+// Dump the live Lua state (registry, globals, string table, guard function).
+std::string dump_lua();
+
 // Format a scan result as a diagnostic log.
 std::string format_diag(const ScanResult& r, unsigned long pid);
 
@@ -44,5 +47,8 @@ void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid)
 
 // Returns true if <dir>\diag.trigger exists (and deletes it).
 bool consume_diag_trigger(const std::wstring& dir);
+
+// Returns true if <dir>\dump_lua.trigger exists (and deletes it).
+bool consume_dump_lua_trigger(const std::wstring& dir);
 
 }  // namespace vxb
