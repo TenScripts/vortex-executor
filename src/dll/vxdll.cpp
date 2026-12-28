@@ -113,13 +113,6 @@ DWORD WINAPI worker_thread(LPVOID) {
         return 0;
     }
 
-    // Run one diagnostic scan at startup so Hamza has a log even if he never
-    // sends a trigger.  Safe: never crashes on a bad pointer.
-    {
-        vxb::ScanResult sr = vxb::scan();
-        vxb::write_diag(dir, sr, GetCurrentProcessId());
-    }
-
     unsigned long long runs = 0;
     unsigned long long last_seq = 0;
     unsigned long long timeout_count = 0;
@@ -127,8 +120,20 @@ DWORD WINAPI worker_thread(LPVOID) {
     double last_ms = 0.0;
     std::string last_error;
 
+    // Mark ready FIRST so the injector sees a heartbeat even if the
+    // diagnostic scan takes a while.  Scan runs afterwards (bounded).
     write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
     unsigned long long last_status_tick = GetTickCount64();
+
+    // Run one diagnostic scan at startup. Wrapped in SEH so a bad read can
+    // never kill the worker thread.
+    __try {
+        vxb::ScanResult sr = vxb::scan();
+        vxb::write_diag(dir, sr, GetCurrentProcessId());
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count,
+                     "scan crashed (SEH)");
+    }
 
     const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
     const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
