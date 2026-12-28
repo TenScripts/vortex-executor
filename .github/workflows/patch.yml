@@ -1,0 +1,35 @@
+name: Patch bridge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Add consume_dump_hook_trigger
+        run: |
+          python3 - <<'PY'
+          p = 'src/dll/vx_bridge.cpp'
+          s = open(p, encoding='utf-8').read()
+          if 'consume_dump_hook_trigger' in s:
+              print('already present')
+          else:
+              anchor = 'bool consume_dump_lua_trigger(const std::wstring& dir) {\n    std::wstring p = vxipc::path_in_dir(dir, L"dump_lua.trigger");\n    if (!vxipc::file_exists(p)) return false;\n    vxipc::delete_file(p);\n    return true;\n}\n'
+              add = anchor + '\nbool consume_dump_hook_trigger(const std::wstring& dir) {\n    std::wstring p = vxipc::path_in_dir(dir, L"dump_hook.trigger");\n    if (!vxipc::file_exists(p)) return false;\n    vxipc::delete_file(p);\n    return true;\n}\n'
+              assert anchor in s, 'anchor not found'
+              s = s.replace(anchor, add, 1)
+              open(p, 'w', encoding='utf-8', newline='').write(s)
+              print('patched')
+          PY
+          git config user.name fuji4u
+          git config user.email lowezz478@gmail.com
+          if git diff --quiet; then echo 'no change'; exit 0; fi
+          git commit -am "fix: add consume_dump_hook_trigger to vx_bridge.cpp"
+          git push origin HEAD:main
