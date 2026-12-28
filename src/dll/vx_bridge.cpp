@@ -5,6 +5,7 @@
 #define _WIN32_WINNT 0x0A00
 #define NOMINMAX
 #include <windows.h>
+#include <intrin.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -1120,6 +1121,185 @@ bool consume_dump_lua_trigger(const std::wstring& dir) {
     if (!vxipc::file_exists(p)) return false;
     vxipc::delete_file(p);
     return true;
+}
+
+// ---------------------------------------------------------------------------
+// Instance-access guard hook (RVA 0x2321420).
+// ---------------------------------------------------------------------------
+namespace {
+const size_t kHookCap = 4096;
+struct HookEntry {
+    uint64_t instance = 0;
+    uint32_t type_code = 0;
+    uint64_t rdx = 0, r8 = 0, r9 = 0;
+    uint64_t caller_rva = 0;
+    uint8_t  bytes[16] = {};
+};
+HookEntry g_hook_buf[kHookCap] = {};
+volatile LONG g_hook_idx = 0;
+uint64_t g_hook_type_counts[256] = {};
+volatile bool g_hook_enabled = false;
+bool g_hook_installed = false;
+uintptr_t g_hook_mod_base = 0;
+uint8_t g_hook_orig[14] = {};
+void* g_hook_tramp = nullptr;
+uintptr_t g_hook_target = 0;
+
+extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* a4);
+}
+
+bool install_instance_hook(uintptr_t module_base) {
+    if (g_hook_installed) return true;
+    g_hook_mod_base = module_base;
+    g_hook_target = module_base + 0x2321420;
+    memcpy(g_hook_orig, reinterpret_cast<void*>(g_hook_target), 14);
+    // Trampoline: copy 14 original bytes + jmp to target+14.
+    g_hook_tramp = VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!g_hook_tramp) return false;
+    memcpy(g_hook_tramp, g_hook_orig, 14);
+    uint8_t* p = static_cast<uint8_t*>(g_hook_tramp) + 14;
+    p[0] = 0x48; p[1] = 0xb8; // mov rax, imm64
+    *reinterpret_cast<uint64_t*>(p + 2) = g_hook_target + 14;
+    p[10] = 0xff; p[11] = 0xe0; // jmp rax
+    DWORD oldp;
+    VirtualProtect(g_hook_tramp, 64, PAGE_EXECUTE_READ, &oldp);
+    // Patch original 14 bytes with jmp to hook_entry.
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READWRITE, &oldp);
+    uint8_t* q = reinterpret_cast<uint8_t*>(g_hook_target);
+    q[0] = 0x48; q[1] = 0xb8;
+    *reinterpret_cast<uint64_t*>(q + 2) = reinterpret_cast<uint64_t>(hook_entry);
+    q[10] = 0xff; q[11] = 0xe0;
+    q[12] = 0x90; q[13] = 0x90;
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_hook_target), 14);
+    g_hook_installed = true;
+    return true;
+}
+
+bool uninstall_instance_hook() {
+    if (!g_hook_installed) return true;
+    DWORD oldp;
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READWRITE, &oldp);
+    memcpy(reinterpret_cast<void*>(g_hook_target), g_hook_orig, 14);
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_hook_target), 14);
+    g_hook_installed = false;
+    return true;
+}
+
+bool instance_hook_installed() { return g_hook_installed; }
+void set_instance_hook_enabled(bool on) { g_hook_enabled = on; }
+bool instance_hook_enabled() { return g_hook_enabled; }
+
+extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* a4) {
+    if (g_hook_enabled) {
+        uint32_t tc = 0xFFFFFFFFu;
+        __try { tc = *reinterpret_cast<uint32_t*>(instance); } __except (EXCEPTION_EXECUTE_HANDLER) { tc = 0xFFFFFFFFu; }
+        uint8_t bytes[16] = {};
+        __try { memcpy(bytes, instance, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        LONG i = InterlockedIncrement(&g_hook_idx);
+        size_t slot = (static_cast<size_t>(i) - 1) % kHookCap;
+        g_hook_buf[slot].instance = reinterpret_cast<uint64_t>(instance);
+        g_hook_buf[slot].type_code = tc;
+        g_hook_buf[slot].rdx = reinterpret_cast<uint64_t>(a2);
+        g_hook_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);
+        g_hook_buf[slot].r9 = reinterpret_cast<uint64_t>(a4);
+        g_hook_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_hook_mod_base;
+        memcpy(g_hook_buf[slot].bytes, bytes, 16);
+        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));
+    }
+    typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
+    ((TrampFn)g_hook_tramp)(instance, a2, a3, a4);
+}
+
+void publish_hook_meta(const std::wstring& dir) {
+    char b[256];
+    std::snprintf(b, sizeof(b), "buf=0x%llx cap=%llu idx_addr=0x%llx counts=0x%llx installed=%d enabled=%d mod=0x%llx\n",
+                  (unsigned long long)g_hook_buf, (unsigned long long)kHookCap,
+                  (unsigned long long)&g_hook_idx, (unsigned long long)g_hook_type_counts,
+                  g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, (unsigned long long)g_hook_mod_base);
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_meta.txt"), std::string(b));
+}
+
+std::string dump_hook() {
+    std::string e;
+    char b[256];
+    std::snprintf(b, sizeof(b), "hook_installed=%d enabled=%d total=%ld\n", g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, g_hook_idx);
+    e += b;
+    e += "type_counts:\n";
+    for (int i = 0; i < 256; ++i) {
+        if (g_hook_type_counts[i]) {
+            std::snprintf(b, sizeof(b), "  type=%d count=%llu\n", i, (unsigned long long)g_hook_type_counts[i]);
+            e += b;
+        }
+    }
+    // Latest 200 entries.
+    LONG total = g_hook_idx;
+    LONG start = total - 200;
+    if (start < 0) start = 0;
+    e += "entries (latest up to 200):\n";
+    for (LONG i = start; i < total; ++i) {
+        size_t slot = (static_cast<size_t>(i)) % kHookCap;
+        HookEntry& he = g_hook_buf[slot];
+        std::snprintf(b, sizeof(b), "  idx=%ld inst=0x%llx type=%u rdx=0x%llx r8=0x%llx r9=0x%llx caller_rva=0x%llx bytes=",
+                      i, (unsigned long long)he.instance, he.type_code,
+                      (unsigned long long)he.rdx, (unsigned long long)he.r8, (unsigned long long)he.r9,
+                      (unsigned long long)he.caller_rva);
+        e += b;
+        for (int j = 0; j < 16; ++j) {
+            std::snprintf(b, sizeof(b), "%02x", he.bytes[j]);
+            e += b;
+        }
+        e += "\n";
+    }
+    // Xref scan.
+    if (g_hook_mod_base) {
+        HMODULE mod = reinterpret_cast<HMODULE>(g_hook_mod_base);
+        size_t msz = 0;
+        // module size from PE headers
+        auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(mod);
+        if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(reinterpret_cast<uint8_t*>(mod) + dos->e_lfanew);
+            msz = nt->OptionalHeader.SizeOfImage;
+        }
+        e += scan_jump_table_xrefs(g_hook_mod_base, msz);
+    }
+    return e;
+}
+
+std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size) {
+    std::string e;
+    if (!module_base || !module_size) return e;
+    uintptr_t jt = module_base + 0x54a1640;
+    // collect matching RVAs
+    std::vector<uintptr_t> hits;
+    const uint8_t* base = reinterpret_cast<const uint8_t*>(module_base);
+    for (size_t i = 0; i + 7 <= module_size; ++i) {
+        if (base[i] == 0x4c && base[i+1] == 0x8d && base[i+2] == 0x05) {
+            int32_t rel;
+            memcpy(&rel, base + i + 3, 4);
+            uintptr_t target = (module_base + i) + 7 + rel;
+            if (target >= jt && target < jt + 0x400) {
+                hits.push_back(module_base + i);
+            }
+        }
+    }
+    char b[128];
+    std::snprintf(b, sizeof(b), "jump_table_xrefs=%llu\n", (unsigned long long)hits.size());
+    e += b;
+    for (size_t i = 0; i < hits.size() && i < 64; ++i) {
+        std::snprintf(b, sizeof(b), "  xref_rva=0x%llx\n", (unsigned long long)(hits[i] - module_base));
+        e += b;
+    }
+    return e;
+}
+
+int consume_hook_toggle(const std::wstring& dir) {
+    std::wstring en = vxipc::path_in_dir(dir, L"hook.enable");
+    std::wstring dis = vxipc::path_in_dir(dir, L"hook.disable");
+    if (vxipc::file_exists(en)) { vxipc::delete_file(en); return 1; }
+    if (vxipc::file_exists(dis)) { vxipc::delete_file(dis); return -1; }
+    return 0;
 }
 
 }  // namespace vxb
