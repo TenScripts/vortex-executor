@@ -9,7 +9,6 @@ param(
 # start; the evidence is uploaded for review.
 
 $ErrorActionPreference = 'Stop'
-$expectedHash = 'e36e4da70963e03edee1caf4e5a478231f253a41062f5f7551240daa8165a932'
 $appData = Join-Path $env:LOCALAPPDATA 'Vortex'
 $logDir = Join-Path $appData 'logs'
 
@@ -248,6 +247,121 @@ function Invoke-VortexCase {
     return [pscustomobject]$record
 }
 
+function Invoke-LongVortexCase {
+    param(
+        [string]$Name,
+        [string[]]$VortexArgs = @(),
+        [hashtable]$EnvVars = @{},
+        [int]$RunSeconds = 60,
+        [int[]]$ShotSeconds = @(3, 10, 20, 35, 50)
+    )
+
+    $caseDir = Join-Path $caseRoot $Name
+    New-Item -ItemType Directory -Force -Path $caseDir | Out-Null
+    $timelinePath = Join-Path $caseDir 'timeline.txt'
+    $networkPath = Join-Path $caseDir 'network.txt'
+
+    Stop-AllVortex
+    foreach ($key in @('WGPU_BACKEND', 'WGPU_POWER_PREF', 'WGPU_FORCE_FALLBACK_ADAPTER', 'WGPU_ADAPTER_NAME', 'WGPU_DX12_COMPILER', 'WGPU_DEVICE_LOST_ON_ERROR')) {
+        Remove-Item -Path "Env:$key" -ErrorAction SilentlyContinue
+    }
+    foreach ($key in $EnvVars.Keys) { Set-Item -Path "Env:$key" -Value ([string]$EnvVars[$key]) }
+
+    Write-Host ''
+    Write-Host "=== LONG CASE $Name (${RunSeconds}s) ==="
+    Write-Host ("args: " + ($VortexArgs -join ' '))
+    Write-Host ("env: " + (($EnvVars.Keys | Sort-Object | ForEach-Object { "$_=$($EnvVars[$_])" }) -join ' '))
+
+    $before = Get-LogSnapshot
+    $stdout = Join-Path $caseDir 'stdout.txt'
+    $stderr = Join-Path $caseDir 'stderr.txt'
+    $started = Get-Date
+    $windowSeen = $false
+    $windowAt = $null
+    $windowTitle = ''
+    $windowHandle = 0L
+
+    $startParams = @{
+        FilePath               = $VortexExe
+        WorkingDirectory       = (Split-Path -Parent $VortexExe)
+        PassThru               = $true
+        RedirectStandardOutput = $stdout
+        RedirectStandardError  = $stderr
+    }
+    if ($VortexArgs.Count -gt 0) { $startParams.ArgumentList = $VortexArgs }
+    $process = Start-Process @startParams
+    Write-Host "started PID $($process.Id)"
+
+    $nextShot = 0
+    $shots = @($ShotSeconds | Sort-Object)
+    $exitedOnItsOwn = $false
+    while ($true) {
+        Start-Sleep -Milliseconds 500
+        try { $process.Refresh() } catch {}
+        if ($process.HasExited) { $exitedOnItsOwn = $true; break }
+        $elapsed = ((Get-Date) - $started).TotalSeconds
+        if (-not $windowSeen) {
+            try {
+                if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                    $windowSeen = $true
+                    $windowHandle = $process.MainWindowHandle.ToInt64()
+                    $windowAt = $elapsed
+                    Write-Host ("window seen after {0:N1}s" -f $windowAt)
+                }
+            } catch {}
+        }
+        if ($nextShot -lt $shots.Count -and $elapsed -ge $shots[$nextShot]) {
+            $label = ('{0:000}' -f $shots[$nextShot])
+            $png = Join-Path $caseDir "t$label.png"
+            $ok = Save-Screenshot -Path $png
+            try { $windowTitle = $process.MainWindowTitle } catch {}
+            $cpu = ''
+            $ws = ''
+            $responding = ''
+            try { $cpu = [math]::Round($process.TotalProcessorTime.TotalSeconds, 2); $ws = [math]::Round($process.WorkingSet64 / 1MB, 1); $responding = $process.Responding } catch {}
+            $line = "t=$([math]::Round($elapsed,1))s window=True title='$windowTitle' responding=$responding cpu_s=$cpu mem_mb=$ws screenshot=$ok"
+            if (-not $windowSeen) { $line = "t=$([math]::Round($elapsed,1))s window=False title='' responding=$responding cpu_s=$cpu mem_mb=$ws screenshot=$ok" }
+            $line | Tee-Object -FilePath $timelinePath -Append | Out-Host
+            try {
+                $conns = @(Get-NetTCPConnection -OwningProcess $process.Id -ErrorAction Stop | Sort-Object RemoteAddress, RemotePort, State -Unique | ForEach-Object { "t=$label $($_.State) $($_.RemoteAddress):$($_.RemotePort) local=$($_.LocalPort)" })
+                if ($conns.Count -gt 0) { $conns | Tee-Object -FilePath $networkPath -Append | Out-Host }
+            } catch {}
+            $nextShot++
+        }
+        if ($elapsed -ge $RunSeconds) { break }
+    }
+
+    $exitCode = $null
+    try { if ($process.HasExited) { $exitCode = $process.ExitCode } } catch {}
+    if (-not $exitedOnItsOwn) {
+        try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch {}
+        try { $process.WaitForExit(5000) | Out-Null } catch {}
+    }
+    Stop-AllVortex
+
+    $after = Get-LogSnapshot
+    $delta = Get-LogDelta -Before $before -After $after
+    $delta | Set-Content -Path (Join-Path $caseDir 'log-new.txt') -Encoding utf8
+    $stderrText = if (Test-Path -LiteralPath $stderr) { (Get-Content -LiteralPath $stderr -Raw -ErrorAction SilentlyContinue) } else { '' }
+    if ([string]::IsNullOrWhiteSpace($stderrText)) { Remove-Item -LiteralPath $stderr -Force -ErrorAction SilentlyContinue }
+
+    $record = [ordered]@{
+        case           = $Name
+        seconds        = $RunSeconds
+        exited_on_own  = $exitedOnItsOwn
+        exit_code      = $exitCode
+        window_seen    = $windowSeen
+        window_at_s    = if ($windowAt -ne $null) { [math]::Round($windowAt, 1) } else { $null }
+        final_title    = $windowTitle
+        args           = ($VortexArgs -join ' ')
+        env            = ($EnvVars.Keys | Sort-Object | ForEach-Object { "$_=$($EnvVars[$_])" }) -join ' '
+        screenshots    = @($shots | Where-Object { Test-Path -LiteralPath (Join-Path $caseDir ('t' + ('{0:000}' -f $_) + '.png')) })
+    }
+    ($record | ConvertTo-Json -Compress) | Tee-Object -FilePath (Join-Path $OutDir 'long-cases.txt') -Append | Out-Host
+    foreach ($line in @($delta)) { Write-Host "  LOG  $line" }
+    return [pscustomobject]$record
+}
+
 # ---------------------------------------------------------------------------
 # Environment evidence
 # ---------------------------------------------------------------------------
@@ -290,9 +404,9 @@ $warpEnv = @{
     WGPU_POWER_PREF             = 'low'
 }
 $adapterEnv = @{
-    WGPU_BACKEND    = 'dx12'
+    WGPU_BACKEND      = 'dx12'
     WGPU_ADAPTER_NAME = 'Microsoft Basic Render Driver'
-    WGPU_POWER_PREF = 'low'
+    WGPU_POWER_PREF   = 'low'
 }
 
 $cases = @(
@@ -315,10 +429,21 @@ foreach ($case in $cases) {
     $record = Invoke-VortexCase -Name $case.Name -VortexArgs $case.Args -EnvVars $case.Env -NoWindowSeconds $case.Timeout
     $results.Add($record)
 }
-
-Copy-VortexEvidence
 $results | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $OutDir 'summary.json') -Encoding utf8
+
+# Long sessions: watch whether "Loading games..." advances to a menu, sign-in,
+# or a game world. Start from a clean Vortex profile for the first one.
+if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue }
+Stop-AllVortex
+$longResults = New-Object System.Collections.Generic.List[object]
+$longResults.Add((Invoke-LongVortexCase -Name '20-long-baseline' -EnvVars $warpEnv -RunSeconds 130 -ShotSeconds @(3, 8, 15, 25, 40, 60, 80, 100, 125)))
+$longResults.Add((Invoke-LongVortexCase -Name '21-long-game' -VortexArgs @('--game') -EnvVars $warpEnv -RunSeconds 45 -ShotSeconds @(3, 10, 20, 35)))
+$longResults.Add((Invoke-LongVortexCase -Name '22-long-rejoin' -VortexArgs @('--rejoin') -EnvVars $warpEnv -RunSeconds 45 -ShotSeconds @(3, 10, 20, 35)))
+$longResults | ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $OutDir 'long-summary.json') -Encoding utf8
+Copy-VortexEvidence
 
 Write-Host ''
 Write-Host '===== SUMMARY ====='
 $results | Select-Object case, result, window_after_s, window_title, new_log_lines, stderr_bytes | Format-Table -AutoSize
+Write-Host '===== LONG SUMMARY ====='
+$longResults | Select-Object case, seconds, window_seen, window_at_s, final_title, exited_on_own, exit_code | Format-Table -AutoSize
