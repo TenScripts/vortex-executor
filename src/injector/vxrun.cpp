@@ -11,8 +11,8 @@
 
 #include <cstdio>
 #include <cstdlib>
-#include <iostream>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -22,7 +22,7 @@
 namespace {
 
 std::string wide_to_utf8(const std::wstring& s) {
-    if (s.mapety()) return std::string();
+    if (s.empty()) return std::string();
     int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
     if (n <= 0) return std::string();
     std::string out(static_cast<size_t>(n), '\0');
@@ -58,150 +58,159 @@ int wmain(int argc, wchar_t** argv) {
         std::wstring arg = argv[i];
         auto next = [&](std::wstring* out) -> bool {
             if (i + 1 >= argc) return false;
-            *out = argv[++i]Âˆ™]\›ˆYNÂˆNÂˆYˆ
-\™ÈOH‹KZ[ˆ\™ÈOH‹ZŠHÂˆ\ØYÙJ
-NÂˆ™]\›ˆÂˆH[ÙHYˆ
-\™ÈOH‹K\YŠHÂˆÝŽÜÝš[™ÈŽÂˆ[œÚYÛ™YÛ™ÈÛ™ÈˆHÂˆYˆ
-[™^
-	ŠH\\œÙWÝ[
-‹	›ŠHˆOHˆˆ‘‘‘‘‘‘‘•[
-HÂˆÝŽ˜Ù\œˆ˜YK\YˆŽÂˆ™]\›ˆNÂˆBˆYHÝ]X×ØØ\ÝÓÔ‘ŠŠNÂˆH[ÙHYˆ
-\™ÈOH‹K\ØÜš\ŠHÂˆYˆ
-[™^
-	œØÜš\ÝÊJHÈ\ØYÙJ
-NÈ™]\›ˆNÈBˆH[ÙHYˆ
-\™ÈOH‹KYš[HŠHÂˆYˆ
-[™^
-	™š[JJHÈ\ØYÙJ
-NÈ™]\›ˆNÈBˆH[ÙHYˆ
-\™ÈOH‹KYXYÈŠHÂˆXYÈHYNÂˆH[ÙHYˆ
-\™ÈOH‹KX\KYXYÈŠHÂˆYˆ
-[™^
-	˜XœWÙXYÊJHÈ\ØYÙJ
-NÈ™]\›ˆNÈBˆH[ÙHYˆ
-\™ÈOH‹K][Y[Ý]ŠHÂˆÝŽÜÝš[™ÈŽÂˆ[œÚYÛ™YÛ™ÈÛ™ÈˆHÂˆYˆ
-[™^
-	ŠH\\œÙWÝ[
-‹	›ŠHˆOHˆˆLŒ
-HÂˆÝŽ˜Ù\œˆ˜YK][Y[Ý]ˆŽÂˆ™]\›ˆNÂˆBˆ[Y[Ý]ÜÙXÛÛ™ÈHÝ]X×ØØ\Ý[œÚYÛ™YŠŠNÂˆH[ÙHÂˆÝŽ˜Ù\œˆ•[šÛ›ÝÛˆ\™Ý[Y[ˆŽÂˆ\ØYÙJ
-NÂˆ™]\›ˆNÂˆBˆB‚ˆYˆ
-YOH
-HÂˆ\ØYÙJ
-NÂˆ™]\›ˆNÂˆBˆYˆ
-YXYÈ	‰ˆØÜš\ÝË™[\J
-H	‰ˆš[K™[\J
-H	‰ˆ\WÙXYË™[\J
-JHÂˆ\ØYÙJ
-NÂˆ™]\›ˆNÂˆB‚ˆÝŽœÝš[™ÈØÜš\ÂˆYˆ
-Yš[K™[\J
-JHÂˆYˆ
-]ž\ÎŽœ™XYÙš[Jš[K	œØÜš\
-ˆL
-ˆL
-JHÂˆÝŽØÙ\œˆ‘T”“ÔŽˆØ[››Ý™XYØÜš\š[Hˆš[H—ˆŽÂˆ™]\›ˆNÂˆBˆH[ÙHÂˆØÜš\HÚYWÝ×Ý]Ž
-ØÜš\ÝÊNÂˆB‚ˆYˆ
-\WÙXYË™[\J
-JHßBˆ[ÙHÂˆÝŽœÝš[™È]HÚYWÝ×Ý]Ž
-\WÙXYÊNÂˆžŽŽ“Ù™œÙ]X›HÂˆ›ÛÛÚÈHžŽŽ›ØYÙXYÊ]
-NÂˆÝŽšYœÝ™X[HŠ]
-NÂˆÝŽœÝš[™È[™NÂˆÚ[H
-ÝŽ™Ù][™J‹[™JJHÂˆ]]È\HH[™K™š[™
-	ÏIÊNÂˆYˆ
-\HOHÝŽœÝš[™ÎŽ›œÜÊHÛÛ[YNÂˆÝŽœÝš[™ÈÈH[™KœÝXœÝŠJNÂˆÝŽœÝš[™ÈˆH[™KœÝXœÝŠ\H
-ÈJNÂˆ›ÛÛÛ›ÝÛˆH
-ÏOH›[Ù[WØ˜\ÙHŸÏOH™Ø[YWÜˆŸÏOHœ^Y\œ×ÜˆŸÏOH›ØØ[Ü^Y\—ÜˆŸÏOH˜Ú\˜XÝ\—ÜˆˆÏOHš[X[›ÚYÜˆŸÏOHØ[ÜÜYYˆÏOH›Ù™—Û˜[YHˆÏOH›Ù™—ØÛ\ÜÛ˜[YHˆÏOH›Ù™—Ü\™[ˆÏOH›Ù™—ØÚ[™[ˆˆÏOH›Ù™—ÝØ[ÜÜYYˆÏOH›[Ù[WÜÚ^™HˆÏOH›XWÜÝ]WØØ[™Y]HˆÏOHœ™X\ÛÛˆˆÏOH™]šY[˜ÙHŠNÂˆ›ÛÛXØÙ\YH˜[ÙNÂˆYˆ
-Û›ÝÛŠHÂˆYˆ
-ÏOHØ[ÜÜYYŠHXØÙ\YH]‹™[\J
-NÂˆ[ÙHYˆ
-ÏOHœ™X\ÛÛˆˆÏOH™]šY[˜ÙHŠHXØÙ\YH]‹™[\J
-NÂˆ[ÙHXØÙ\YH
-ˆOHŒˆ	‰ˆˆOHŒˆ	‰ˆ]‹™[\J
-JNÂˆBˆYˆ
-XØÙ\Y
-HÝŽ˜ÛÝ]˜XØÙ\YˆˆÈHˆˆ—ˆŽÂˆ[ÙHYˆ
-Û›ÝÛŠHÝŽ˜ÛÝ]œÚÚ\YˆˆÈˆ
-™\›ÈÜˆ[\JWˆŽÂˆ[ÙHÝŽ˜ÛÝ]œÚÚ\YˆˆÈˆ
-[šÛ›ÝÛŠWˆŽÂˆBˆÝŽ˜ÛÝ]
-ÚÈÈ˜\KYXYÎˆÒÈ
-™X[™YH[˜X›Y
-Wˆˆˆ˜\KYXYÎˆ“È
-Ø[YWÜˆZ\ÜÚ[™Ë˜ZÙH™YHÝ^\ÊWˆŠNÂˆYˆ
-YOH
-H™]\›ˆÚÈÈˆNÂˆB‚ˆËÈšYÙÙ\ˆ[ˆÛ‹Y[X[™ØØ[ˆ[ˆHÛÜšÙ\ˆ[™š[]ÈÙË‚ˆYˆ
-XYÊHÂˆÛÛœÝÝŽÜÝš[™È\ˆHž\ÎŽ™\—Ù›Ü—ÜY
-Y
-NÂˆž\ÎŽ™[œÝ\™WÙ\Šž\ÎŽ[\Ü›ÛÝ
+            *out = argv[++i];
+            return true;
+        };
+        if (arg == L"--help" || arg == L"-h") {
+            usage();
+            return 0;
+        } else if (arg == L"--pid") {
+            std::wstring v;
+            unsigned long long n = 0;
+            if (!next(&v) || !parse_ull(v, &n) || n == 0 || n > 0xFFFFFFFFull) {
+                std::cerr << "Bad --pid\n";
+                return 5;
+            }
+            pid = static_cast<DWORD>(n);
+        } else if (arg == L"--script") {
+            if (!next(&script_w)) { usage(); return 5; }
+        } else if (arg == L"--file") {
+            if (!next(&file)) { usage(); return 5; }
+        } else if (arg == L"--diag") {
+            diag = true;
+        } else if (arg == L"--apply-diag") {
+            if (!next(&apply_diag)) { usage(); return 5; }
+        } else if (arg == L"--timeout") {
+            std::wstring v;
+            unsigned long long n = 0;
+            if (!next(&v) || !parse_ull(v, &n) || n == 0 || n > 120) {
+                std::cerr << "Bad --timeout\n";
+                return 5;
+            }
+            timeout_seconds = static_cast<unsigned>(n);
+        } else {
+            std::cerr << "Unknown argument\n";
+            usage();
+            return 5;
+        }
+    }
 
-JNÂˆž\ÎŽ™[œÝ\™WÙ\Š\ŠNÂˆž\ÎŽ™[]WÙš[Jž\ÎŽœ]Ú[—Ù\Š\‹™XYËŠJNÂˆYˆ
-]ž\ÎŽÜš]WÙš[WØ]ÛZXÊž\ÎŽœ]Ú[—Ù\Š\‹™XYËšYÙÙ\ˆŠKÝŽ×ÜÝš[™ÊÙ]XÚÐÛÝ[
+    if (!apply_diag.empty()) {
+        std::string path = wide_to_utf8(apply_diag);
+        vxb::OffsetTable t;
+        bool ok = vxb::load_diag(path, t);
+        std::ifstream f(path);
+        std::string line;
+        while (std::getline(f, line)) {
+            auto eq = line.find('=');
+            if (eq == std::string::npos) continue;
+            std::string k = line.substr(0, eq);
+            std::string v = line.substr(eq + 1);
+            bool known = (k=="module_base"||k=="game_ptr"||k=="players_ptr"||k=="local_player_ptr"||k=="character_ptr"||k=="humanoid_ptr"||k=="walkspeed"||k=="off_name"||k=="off_classname"||k=="off_parent"||k=="off_children"||k=="off_walkspeed"||k=="module_size"||k=="lua_state_candidate"||k=="reason"||k=="evidence");
+            bool accepted = false;
+            if (known) {
+                if (k=="walkspeed") accepted = !v.empty();
+                else if (k=="reason"||k=="evidence") accepted = !v.empty();
+                else accepted = (v != "0" && v != "0x0" && !v.empty());
+            }
+            if (accepted) std::cout << "accepted: " << k << "=" << v << "\n";
+            else if (known) std::cout << "skipped: " << k << " (zero or empty)\n";
+            else std::cout << "skipped: " << k << " (unknown)\n";
+        }
+        std::cout << (ok ? "apply-diag: OK (real tree enabled)\n" : "apply-diag: NO (game_ptr missing, fake tree stays)\n");
+        if (pid == 0) return ok ? 0 : 1;
+    }
 
-JJJHÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆØ[››ÝÜš]HXYÈšYÙÙ\—ˆŽÂˆ™]\›ˆNÂˆBˆSÓ‘ÓÓ‘ÈÝ\HÙ]XÚÐÛÝ[
+    if (pid == 0) {
+        usage();
+        return 5;
+    }
+    if (!diag && script_w.empty() && file.empty()) {
+        usage();
+        return 5;
+    }
 
-NÂˆ›Üˆ
-ÎÊHÂˆYˆ
-ž\ÎŽ™š[WÙ^\ÝÊž\ÎŽœ]Ú[—Ù\Š\‹™XYËŠJJHÂˆÝŽœÝš[™È^ÂˆYˆ
-ž\ÎŽœ™XYÙš[Jž\ÎŽœ]Ú[—Ù\Š\‹™XYËŠK	^
-ˆL
-JHÂˆÝŽ™Üš]J^™]J
-KK^œÚ^™J
-KÝÝ]
-NÂˆYˆ
-]^™[\J
-H	‰ˆ^˜˜XÚÊ
-HOH	×‰ÊHÝŽ™œ]Ê	×‰ËÝÝ]
-NÂˆÝŽ™™›\Ú
-ÝÝ]
-NÂˆBˆ™]\›ˆÂˆBˆYˆ
-Ù]XÚÐÛÝ[
+    std::string script;
+    if (!file.empty()) {
+        if (!vxipc::read_file(file, &script, 4 * 1024 * 1024)) {
+            std::wcerr << L"ERROR: cannot read script file " << file << L"\n";
+            return 5;
+        }
+    } else {
+        script = wide_to_utf8(script_w);
+    }
 
-HHÝ\ˆL
-HÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆ[YYÝ]ØZ][™È›ÜˆXYËˆŽÂˆ™]\›ˆÎÂˆBˆÛY\
-L
-NÂˆBˆB‚ˆž\ÎŽ”Ý]\ÈÝHž\ÎŽœ™XYÜÝ]\ÊY
-NÂˆYˆ
-]ž\ÎŽœÝ]\×Ùœ™\Ú
-Ý
-JHÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆ›È]™HžÛÜšÙ\ˆ›ÜˆQˆYˆ
-[š™XÝš\œÝ
-WˆŽÂˆ™]\›ˆÂˆB‚ˆÛÛœÝÝŽÜÝš[™È\ˆHž\ÎŽ™\—Ù›Ü—ÜY
-Y
-NÂˆž\ÎŽ™[œÝ\™WÙ\Šž\ÎŽ[\Ü›ÛÝ
+    if (diag) {
+        // Trigger an on-demand scan in the worker and print its log.
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"diag.txt"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write diag trigger\n";
+            return 5;
+        }
+        ULONGLONG start = GetTickCount64();
+        for (;;) {
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"diag.txt"))) {
+                std::string text;
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"diag.txt"), &text, 64 * 1024)) {
+                    std::fwrite(text.data(), 1, text.size(), stdout);
+                    if (!text.empty() && text.back() != '\n') std::fputc('\n', stdout);
+                    std::fflush(stdout);
+                }
+                return 0;
+            }
+            if (GetTickCount64() - start > 10000) {
+                std::cerr << "ERROR: timed out waiting for diag.txt\n";
+                return 3;
+            }
+            Sleep(50);
+        }
+    }
 
-JNÂˆž\ÎŽ™[œÝ\™WÙ\Š\ŠNÂˆÛÛœÝÝŽÜÝš[™È™\WÝHž\ÎŽœ]Ú[—Ù\Š\‹œ™\KŠNÂˆÛÛœÝÝŽÜÝš[™È™\WÜÙ\HHž\ÎŽœ]Ú[—Ù\Š\‹œ™\KœÙ\HŠNÂ‚ˆ[œÚYÛ™YÛ™ÈÛ™ÈÙ\HH
-Ù]XÚÐÛÝ[
+    vxipc::Status st = vxipc::read_status(pid);
+    if (!vxipc::status_fresh(st)) {
+        std::cerr << "ERROR: no live VxDll worker for PID " << pid << " (inject first)\n";
+        return 4;
+    }
 
-H	ˆÑ‘‘‘‘‘‘[
-H
-ÈNÂˆ[œÚYÛ™YÛ™ÈÛ™ÈÛÜÙ\HHÂˆÝŽœÝš[™ÈÛÝ^ÂˆYˆ
-ž\ÎŽœ™XYÙš[J™\WÜÙ\K	›ÛÝ^LŽ
-JHÛÜÙ\HHž\ÎŽœ\œÙWÝM
-ÛÝ^
-NÂˆYˆ
-Ù\HOHÛÜÙ\JH
-ÊÜÙ\NÂ‚ˆYˆ
-]ž\ÎŽÜš]WÙš[WØ]ÛZXÊ™\WÝØÜš\
-JHÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆØ[››ÝÜš]H™\]Y\Ýš[WˆŽÂˆ™]\›ˆNÂˆBˆYˆ
-]ž\ÎŽÜš]WÙš[WØ]ÛZXÊ™\WÜÙ\KÝŽ×ÜÝš[™ÊÙ\JJJHÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆØ[››ÝÜš]H™\]Y\ÝÙ\]Y[˜ÙWˆŽÂˆ™]\›ˆNÂˆB‚ˆSÓ‘ÓÓ‘ÈÝ\HÙ]XÚÐÛÝ[
+    const std::wstring dir = vxipc::dir_for_pid(pid);
+    vxipc::ensure_dir(vxipc::temp_root());
+    vxipc::ensure_dir(dir);
+    const std::wstring req_txt = vxipc::path_in_dir(dir, L"req.txt");
+    const std::wstring req_seq = vxipc::path_in_dir(dir, L"req.seq");
 
-NÂˆ›Üˆ
-ÎÊHÂˆž\ÎŽ“Ý]]Ý]Hž\ÎŽœ™XYÛÝ]]
-Y
-NÂˆYˆ
-Ý]œ™\Ù[	‰ˆÝ]œÙ\HOHÙ\JHÂˆYˆ
-[Ý]˜›ÙK™[\J
-JHÂˆÝŽ™Üš]JÝ]˜›ÙK™]J
-KKÝ]˜›ÙKœÚ^™J
-KÝÝ]
-NÂˆYˆ
-Ý]˜›ÙK˜˜XÚÊ
-HOH	×‰ÊHÝŽ™œ]Ê	×‰ËÝÝ]
-NÂˆÝŽ™™›\Ú
-ÝÝ]
-NÂˆBˆ™]\›ˆÝ]›ÚÈÈˆŽÂˆBˆYˆ
-Ù]XÚÐÛÝ[
+    unsigned long long seq = (GetTickCount64() & 0x7FFFFFFFull) + 1;
+    unsigned long long old_seq = 0;
+    std::string old_text;
+    if (vxipc::read_file(req_seq, &old_text, 128)) old_seq = vxipc::parse_u64(old_text);
+    if (seq == old_seq) ++seq;
 
-HHÝ\ˆÝ]X×ØØ\ÝSÓ‘ÓÓ‘ÏŠ[Y[Ý]ÜÙXÛÛ™ÊH
-ˆL[
-HÂˆÝŽ˜Ù\œˆ‘T”“ÔŽˆ[YYÝ]ØZ][™È›ÜˆHØÜš\™\Ý[ˆŽÂˆ™]\›ˆÎÂˆBˆÛY\
-Œ
-NÂˆBŸB
+    if (!vxipc::write_file_atomic(req_txt, script)) {
+        std::cerr << "ERROR: cannot write request file\n";
+        return 5;
+    }
+    if (!vxipc::write_file_atomic(req_seq, std::to_string(seq))) {
+        std::cerr << "ERROR: cannot write request sequence\n";
+        return 5;
+    }
+
+    ULONGLONG start = GetTickCount64();
+    for (;;) {
+        vxipc::Output out = vxipc::read_output(pid);
+        if (out.present && out.seq == seq) {
+            if (!out.body.empty()) {
+                std::fwrite(out.body.data(), 1, out.body.size(), stdout);
+                if (out.body.back() != '\n') std::fputc('\n', stdout);
+                std::fflush(stdout);
+            }
+            return out.ok ? 0 : 2;
+        }
+        if (GetTickCount64() - start > static_cast<ULONGLONG>(timeout_seconds) * 1000ull) {
+            std::cerr << "ERROR: timed out waiting for the script result\n";
+            return 3;
+        }
+        Sleep(20);
+    }
+}
