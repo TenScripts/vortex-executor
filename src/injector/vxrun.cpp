@@ -30,6 +30,7 @@ std::string wide_to_utf8(const std::wstring& s) {
 
 void usage() {
     std::cout << "Usage: VxRun.exe --pid N (--script \"luau source\" | --file path) [--timeout seconds]\n";
+    std::cout << "       VxRun.exe --pid N --diag\n";
 }
 
 bool parse_ull(const std::wstring& s, unsigned long long* out) {
@@ -47,6 +48,7 @@ int wmain(int argc, wchar_t** argv) {
     std::wstring script_w;
     std::wstring file;
     unsigned timeout_seconds = 25;
+    bool diag = false;
 
     for (int i = 1; i < argc; ++i) {
         std::wstring arg = argv[i];
@@ -70,6 +72,8 @@ int wmain(int argc, wchar_t** argv) {
             if (!next(&script_w)) { usage(); return 5; }
         } else if (arg == L"--file") {
             if (!next(&file)) { usage(); return 5; }
+        } else if (arg == L"--diag") {
+            diag = true;
         } else if (arg == L"--timeout") {
             std::wstring v;
             unsigned long long n = 0;
@@ -85,7 +89,11 @@ int wmain(int argc, wchar_t** argv) {
         }
     }
 
-    if (pid == 0 || (script_w.empty() && file.empty())) {
+    if (pid == 0) {
+        usage();
+        return 5;
+    }
+    if (!diag && script_w.empty() && file.empty()) {
         usage();
         return 5;
     }
@@ -98,6 +106,35 @@ int wmain(int argc, wchar_t** argv) {
         }
     } else {
         script = wide_to_utf8(script_w);
+    }
+
+    if (diag) {
+        // Trigger an on-demand scan in the worker and print its log.
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"diag.txt"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write diag trigger\n";
+            return 5;
+        }
+        ULONGLONG start = GetTickCount64();
+        for (;;) {
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"diag.txt"))) {
+                std::string text;
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"diag.txt"), &text, 64 * 1024)) {
+                    std::fwrite(text.data(), 1, text.size(), stdout);
+                    if (!text.empty() && text.back() != '\n') std::fputc('\n', stdout);
+                    std::fflush(stdout);
+                }
+                return 0;
+            }
+            if (GetTickCount64() - start > 10000) {
+                std::cerr << "ERROR: timed out waiting for diag.txt\n";
+                return 3;
+            }
+            Sleep(50);
+        }
     }
 
     vxipc::Status st = vxipc::read_status(pid);

@@ -91,6 +91,7 @@ if(WIN32)
   # DLL injected into Vortex.exe.
   add_library(VxDll SHARED
     src/dll/vxdll.cpp
+    src/dll/vx_bridge.cpp
   )
   target_include_directories(VxDll PRIVATE src/engine src/dll src/common)
   target_link_libraries(VxDll PRIVATE vx_engine)
