@@ -125,14 +125,10 @@ DWORD WINAPI worker_thread(LPVOID) {
     write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
     unsigned long long last_status_tick = GetTickCount64();
 
-    // Run one diagnostic scan at startup. Wrapped in SEH so a bad read can
-    // never kill the worker thread.
-    __try {
+    // Run one diagnostic scan at startup. The scan uses safe probes only.
+    {
         vxb::ScanResult sr = vxb::scan();
         vxb::write_diag(dir, sr, GetCurrentProcessId());
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count,
-                     "scan crashed (SEH)");
     }
 
     const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
