@@ -5,6 +5,7 @@
 // Luau state with the executor environment, polls the per-process IPC folder and
 // runs scripts there.  It never calls into Vortex's own Luau state.
 
+#define _WIN32_WINNT 0x0A00
 #include <windows.h>
 
 #include <chrono>
@@ -24,6 +25,29 @@
 namespace {
 
 HMODULE g_module = nullptr;
+
+// A manual-mapped image is not in the loader's module list, so the Windows
+// unwinder cannot find its .pdata entries.  Both C++ exceptions and the
+// setjmp/longjmp path of Luau need those entries.  Register them once from
+// DllMain.  A normally loaded copy (for diagnostics) is already registered.
+void register_unwind_tables(HMODULE mod) {
+    HMODULE known = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&register_unwind_tables), &known) &&
+        known == mod) {
+        return;
+    }
+    unsigned char* base = reinterpret_cast<unsigned char*>(mod);
+    const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return;
+    const IMAGE_NT_HEADERS64* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    if (dir.VirtualAddress == 0 || dir.Size < sizeof(RUNTIME_FUNCTION)) return;
+    PRUNTIME_FUNCTION table = reinterpret_cast<PRUNTIME_FUNCTION>(base + dir.VirtualAddress);
+    RtlAddFunctionTable(table, dir.Size / sizeof(RUNTIME_FUNCTION), reinterpret_cast<DWORD64>(mod));
+}
 
 std::string hex_ptr(const void* p) {
     char buf[32];
@@ -146,6 +170,7 @@ DWORD WINAPI worker_thread(LPVOID) {
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         g_module = hModule;
+        register_unwind_tables(hModule);
         HANDLE thread = CreateThread(nullptr, 0, worker_thread, nullptr, 0, nullptr);
         if (thread) CloseHandle(thread);
     }
