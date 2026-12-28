@@ -1,0 +1,100 @@
+2026-12-28T22:35:44.8837385Z   anchor_11 loc=0x20747d2ec00 target=0x7ff6ad096f00 near=lua_resume
+2026-12-28T22:35:44.8843040Z   anchor_12 loc=0x20747d2ec18 target=0x7ff6ad096f77 near=lua_resume
+2026-12-28T22:35:44.8849373Z   anchor_13 loc=0x20747d2ec30 target=0x7ff6ad096f77 near=lua_resume
+2026-12-28T22:35:44.8854992Z   anchor_14 loc=0x20747d2ec00 target=0x7ff6ad096f77 near=lua_resume
+2026-12-28T22:35:44.8860543Z   anchor_15 loc=0x20747d2ec18 target=0x7ff6ad096f77 near=lua_resume
+2026-12-28T22:35:44.8866513Z   anchor_16 loc=0x20747d2ee8 target=0x7ff6ad0956a0 near=lua_resume
+2026-12-28T22:35:44.8872007Z   anchor_17 loc=0x20747d2ef00 target=0x7ff6ad096f00 near=lua_resume
+2026-12-28T22:35:44.8877647Z   anchor_18 loc=0x2076385c580 target=0x7ff6ad096f00 near=lua_resume
+2026-12-28T22:35:44.8883157Z   anchor_19 loc=0x1837ffe0a8 target=0x7ff6ad096f00 near=lua_resume
+2026-12-28T22:35:44.8889132Z code_anchor_count=19
+2026-12-28T22:35:44.8894615Z words_checked=71701131
+2026-12-28T22:35:44.8900139Z candidate_pointers=635086
+2026-12-28T22:35:44.8905701Z lua_state_candidates=2
+2026-12-28T22:35:44.8912358Z lua_state_candidate_1=0x2072b030f70 confidence=95 layout=1 tt=0x9 status=0x0 selfref=1 selfref_off=0x308 frealloc_in_module=0 stack=0x2072a814680 top=0x2072a814690 ci=0x2072b054f58 g=0x2072b031000
+2026-12-28T22:35:44.8917430Z   bytes=09 08 00 00 00 00 00 00 90 46 81 2a 07 02 00 00
+2026-12-28T22:35:44.8923686Z   bytes=90 46 81 2a 07 02 00 00 00 10 03 2b 07 02 00 00
+2026-12-28T22:35:44.8930415Z   bytes=58 4f 05 2b 07 02 00 00 20 4c 81 2a 07 02 00 00
+2026-12-28T22:35:44.8936037Z   bytes=80 46 81 2a 07 02 00 00 a8 50 05 2b 07 02 00 00
+2026-12-28T22:35:44.8942865Z lua_state_candidate_2=0x207639d1100 confidence=90 layout=1 tt=0x9 status=0x0 selfref=0 selfref_off=0x0 frealloc_in_module=0 stack=0x20763543cc8 top=0x20763543cd8 ci=0x2073dcc36c0 g=0x207639d1180
+2026-12-28T22:35:44.8948163Z   bytes=09 08 00 00 00 00 00 00 d8 3c 54 63 07 02 00 00
+2026-12-28T22:35:44.8953785Z   bytes=d8 3c 54 63 07 02 00 00 80 11 9d 63 07 02 00 00
+2026-12-28T22:35:44.8959566Z   bytes=c0 36 cc 3d 07 02 00 00 48 3f 54 63 07 02 00 00
+2026-12-28T22:35:44.8965332Z   bytes=c8 3c 54 63 07 02 00 00 d8 37 cc 3d 07 02 00 00
+2026-12-28T22:35:44.8970807Z near_miss_count=1
+2026-12-28T22:35:44.8977988Z   near_miss_1=0x2073e062d80 score=23 layout=1 why=ci_outside_base_ci frealloc_not_in_module 
+2026-12-28T22:35:44.8983916Z string_cluster_refs=1760
+2026-12-28T22:35:44.8994276Z guard_string_refs=0
+2026-12-28T22:35:44.8996313Z instance_name_hits=0
+2026-12-28T22:35:44.9002436Z instance_candidates=0
+2026-12-28T22:35:44.9008424Z   string_ref loc=0x2072a7b6650 target=0x7ff6ad734297 text=MarketplaceServiceJointInstanceT
+2026-12-28T22:35:44.9014921Z   string_ref loc=0x2072a7b6668 target=0x7ff6ad73445b text=PhysicsServiceBadgeServicePointL
+2026-12-28T22:35:44.9021002Z   string_ref loc=0x2072a7b6680 target=0x7ff6ad734633 text=ScreenGuiGuiBase2dUIAspectRatioC
+2026-12-28T22:35:44.9026961Z   string_ref loc=0x2072a7b66b0 target=0x7ff6ad7342b6 text=TorqueTeamsAlignPositionAttachme
+2026-12-28T22:35:44.9032522Z   string_ref loc=0x2072a7b66c8 target=0x7ff6ad7340f1 text=UserInputServiceReplicatedStorag
+2026-12-28T22:35:44.9038462Z   string_ref loc=0x2072a7b66e0 target=0x7ff6ad7341cb text=DataStoreServiceStarterCharacter
+2026-12-28T22:35:44.9044063Z   string_ref loc=0x2072a7b66f8 target=0x7ff6ad73453d text=BlurEffectNumberValueSoundRopeCo
+2026-12-28T22:35:44.9050075Z   string_ref loc=0x2072a7b6710 target=0x7ff6ad734246 text=AlignOrientationServerStorageSpa
+2026-12-28T22:35:44.9055753Z   string_ref loc=0x2072a7b6728 target=0x7ff6ad73465c text=StarterGuiTextButtonBillboardGui
+2026-12-28T22:35:44.9061811Z   string_ref loc=0x2072a7b6740 target=0x7ff6ad7344ca text=VectorForceContentProviderCollec
+2026-12-28T22:35:44.9067663Z   string_ref loc=0x2072a7b6758 target=0x7ff6ad7344d5 text=ContentProviderCollectionService
+2026-12-28T22:35:44.9073325Z   string_ref loc=0x2072a7b67b8 target=0x7ff6ad7340b6 text=ExplosionToolBodyMoverLocalScrip
+2026-12-28T22:35:44.9085141Z   string_ref loc=0x2072a7b67d0 target=0x7ff6ad734449 text=PVInstanceMeshPartPhysicsService
+2026-12-28T22:35:44.9091266Z   string_ref loc=0x2072a7b67e8 target=0x7ff6ad73447f text=StarterPlayerForceFieldIntValueB
+2026-12-28T22:35:44.9093719Z   string_ref loc=0x2072a7b6800 target=0x7ff6ad73462c text=UIScaleScreenGuiGuiBase2dUIAspec
+2026-12-28T22:35:44.9100130Z   string_ref loc=0x2072a7b6830 target=0x7ff6ad734552 text=SoundRopeConstraintFaceInstanceG
+2026-12-28T22:35:44.9113404Z   string_ref loc=0x2072a7b6860 target=0x7ff6ad73407e text=BodyGyroBallSocketConstraintAngu
+2026-12-28T22:35:44.9122688Z   string_ref loc=0x2072a7b6878 target=0x7ff6ad734361 text=RemoteEventSkySpringConstraintTe
+2026-12-28T22:35:44.9124050Z   string_ref loc=0x2072a7b6890 target=0x7ff6ad734398 text=SpotLightCFrameValueColor3ValueT
+2026-12-28T22:35:44.9129965Z   string_ref loc=0x2072a7b68c0 target=0x7ff6ad73436f text=SpringConstraintTextServiceDataS
+2026-12-28T22:35:44.9135681Z   string_ref loc=0x2072a7b68f0 target=0x7ff6ad73449e text=BindableFunctionDebrisBodyVeloci
+2026-12-28T22:35:44.9141643Z   string_ref loc=0x2072a7b6938 target=0x7ff6ad73450b text=PostEffectBindableEventPlayerMou
+2026-12-28T22:35:44.9147775Z   string_ref loc=0x2072a7b6950 target=0x7ff6ad734235 text=TweenServiceSmokeAlignOrientatio
+2026-12-28T22:35:44.9153492Z   string_ref loc=0x2072a7b6968 target=0x7ff6ad734289 text=GuiServiceTeamMarketplaceService
+2026-12-28T22:35:44.9159523Z   string_ref loc=0x2072a7b6980 target=0x7ff6ad734419 text=BodyAngularVelocityHumanoidDescr
+2026-12-28T22:35:44.9165253Z game_ptr=0x0 confidence=0
+2026-12-28T22:35:44.9170874Z players_ptr=0x0 confidence=0
+2026-12-28T22:35:44.9177035Z local_player_ptr=0x0 confidence=0
+2026-12-28T22:35:44.9183012Z character_ptr=0x0 confidence=0
+2026-12-28T22:35:44.9189163Z humanoid_ptr=0x0 confidence=0
+2026-12-28T22:35:44.9194747Z static_rva_checks:
+2026-12-28T22:35:44.9200585Z   lua_newstate RVA 0x5322f90 -> 0x7ff6ad092f90 readable=1
+2026-12-28T22:35:44.9206448Z   lua_resume RVA 0x5326330 -> 0x7ff6ad096330 readable=1
+2026-12-28T22:35:44.9212269Z   instance_string_cluster RVA 0x59c3f18 -> 0x7ff6ad733f18 readable=1
+2026-12-28T22:35:44.9217970Z   instance_access_guard_str RVA 0x7a128c0 -> 0x7ff6af7828c0 readable=1
+2026-12-28T22:35:44.9224300Z luau_layout_assumed: tt+0x00 status+0x03 top+0x08 base+0x10 global+0x18 ci+0x20 stack_last+0x28 stack+0x30 end_ci+0x38 base_ci+0x40 stacksize+0x48 nCcalls+0x50 gt+0x58
+2026-12-28T22:35:44.9229952Z luau_layout2_fallback: next+0x00 tt+0x08 status+0x0b ... all fields +8
+2026-12-28T22:35:44.9235247Z 
+2026-12-28T22:35:44.9241663Z ===== end diag.txt =====
+2026-12-28T22:35:44.9310166Z ===== diag.progress =====
+2026-12-28T22:35:44.9343842Z done
+2026-12-28T22:35:44.9350317Z ===== end diag.progress =====
+2026-12-28T22:35:44.9355859Z action: run test_tree.luau
+2026-12-28T22:35:44.9362386Z 
+2026-12-28T22:35:44.9363427Z $ D:\a\vortex-executor\vortex-executor\build\bin\VxRun.exe --pid 4016 --file D:\a\vortex-executor\vortex-executor\tools\runner\test_tree.luau
+2026-12-28T22:35:45.0252889Z Players Players Players
+2026-12-28T22:35:45.0254251Z LocalPlayer LocalPlayer 1
+2026-12-28T22:35:45.0260179Z Character Character
+2026-12-28T22:35:45.0265671Z Humanoid Humanoid
+2026-12-28T22:35:45.0271048Z WalkSpeed before 16
+2026-12-28T22:35:45.0276330Z WalkSpeed after 50
+2026-12-28T22:35:45.0282306Z Workspace children 0
+2026-12-28T22:35:45.0297493Z [test_tree exit=0]
+2026-12-28T22:35:45.0354132Z ===== test_tree output saved =====
+2026-12-28T22:35:45.0359604Z action: enable instance hook
+2026-12-28T22:35:45.0365599Z 
+2026-12-28T22:35:45.0366342Z $ D:\a\vortex-executor\vortex-executor\build\bin\VxRun.exe --pid 4016 --enable-hook
+2026-12-28T22:35:45.5845151Z hook enable requested
+2026-12-28T22:35:45.5846118Z [enable_hook exit=0]
+2026-12-28T22:35:45.5846755Z hook enable exit=0
+2026-12-28T22:35:45.5847387Z waiting 20s for hook to capture records
+2026-12-28T22:36:05.5950846Z action: dump hook
+2026-12-28T22:36:05.5985425Z 
+2026-12-28T22:36:05.6009152Z $ D:\a\vortex-executor\vortex-executor\build\bin\VxRun.exe --pid 4016 --dump-hook
+2026-12-28T22:36:05.9462240Z hook_installed=1 enabled=1 total=0
+2026-12-28T22:36:05.9466487Z type_counts:
+2026-12-28T22:36:05.9482296Z entries (latest up to 200):
+2026-12-28T22:36:05.9489014Z jump_table_xrefs=0
+2026-12-28T22:36:05.9494457Z [dump_hook exit=0]
+2026-12-28T22:36:05.9562279Z ===== dump_hook output saved =====
+2026-12-28T22:36:07.0719585Z LIVE_SCAN_SUMMARY pid=4016 window=True signed_in=True joined=True inject=0 inject_ok=True diag=-1 test_tree=0 hook_enable=0 dump_hook=0 alive=True
