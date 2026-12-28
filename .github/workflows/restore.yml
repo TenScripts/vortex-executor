@@ -1,0 +1,39 @@
+name: Restore clobbered sources
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore sources from known good commit
+        run: |
+          set -e
+          GOOD=2d116fe3aaa777017fcf98613471aec734e438f8
+          changed=0
+          for f in src/dll/vx_bridge.cpp src/injector/vxrun.cpp src/dll/vxdll.cpp; do
+            size=$(wc -c < "$f")
+            echo "current $f size=$size"
+            if [ "$size" -lt 5000 ]; then
+              git checkout $GOOD -- "$f"
+              newsize=$(wc -c < "$f")
+              echo "restored $f size=$newsize"
+              changed=1
+            fi
+          done
+          if [ "$changed" -eq 0 ]; then
+            echo "nothing to restore"
+            exit 0
+          fi
+          git config user.name "fuji4u"
+          git config user.email "lowezz478@gmail.com"
+          git commit -m "fix: restore clobbered sources from 2d116fe"
+          git push origin HEAD:main
