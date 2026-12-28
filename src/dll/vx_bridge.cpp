@@ -1123,6 +1123,13 @@ bool consume_dump_lua_trigger(const std::wstring& dir) {
     return true;
 }
 
+bool consume_dump_hook_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"dump_hook.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Instance-access guard hook (RVA 0x2321420).
 // ---------------------------------------------------------------------------
