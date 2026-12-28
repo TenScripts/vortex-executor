@@ -151,8 +151,8 @@ ScanResult scan() {
     const void* cluster_base = mod_base + 0x59c2000;
     const void* cluster_end  = mod_base + 0x59c2600;
 
-    ULONGLONG deadline = GetTickCount64(i) 20000ULL;
-    auto time_left = [&]() -> bool { return GetTickCount64(i) < deadline; };
+    ULONGLONG deadline = GetTickCount64() + 20000ULL;
+    auto time_left = [&]() -> bool { return GetTickCount64() < deadline; };
     bool timed_out = false;
 
     struct LuaCand { void* addr; int conf; };
@@ -246,7 +246,7 @@ ScanResult scan() {
                     if (!vxprobe::read_ptr(reinterpret_cast<void*>(p), 0, &val)) val = nullptr;
                     if (!val) continue;
                     uintptr_t v = reinterpret_cast<uintptr_t>(val);
-                    if (v < reinterpret_cast<uintptr_t>(cluster_base)) ||
+                    if (v < reinterpret_cast<uintptr_t>(cluster_base) ||
                         v >= reinterpret_cast<uintptr_t>(cluster_end)) continue;
                     std::string s = read_str_at(val);
                     if (!is_known_name(s.c_str())) continue;
@@ -254,6 +254,7 @@ ScanResult scan() {
                     for (void* sl : name_seen_locs) if (sl == reinterpret_cast<void*>(p)) { seen = true; break; }
                     if (seen) continue;
                     name_seen_locs.push_back(reinterpret_cast<void*>(p));
+                    // store name in a stable buffer by pushing a string copy? store pointer into static? use heap via new (leak ok for diag)
                     char* namebuf = new char[s.size() + 1];
                     std::memcpy(namebuf, s.c_str(), s.size() + 1);
                     name_hits.push_back({ reinterpret_cast<void*>(p), val, namebuf });
@@ -268,7 +269,7 @@ ScanResult scan() {
     struct InstCand { void* base; const char* name; size_t name_offset; int name_hits; };
     std::vector<InstCand> inst_cands;
     for (const auto& nh : name_hits) {
-        uintptr_t loc = reinterpret_cast<uintptr_t>(nj.loc);
+        uintptr_t loc = reinterpret_cast<uintptr_t>(nh.loc);
         void* base = reinterpret_cast<void*>(loc & ~31ULL);
         bool found = false;
         for (auto& ic : inst_cands) {
@@ -284,7 +285,7 @@ ScanResult scan() {
     }
 
     auto find_inst = [&](const char* want) -> void* {
-        for (const auto&ic : inst_cands) {
+        for (const auto& ic : inst_cands) {
             if (ic.name && std::strcmp(ic.name, want) == 0) return ic.base;
         }
         return nullptr;
@@ -387,12 +388,13 @@ ScanResult scan() {
     r.evidence += "static string cluster (instance names) RVA 0x59c2000..0x59c2600 (Players, Workspace, Humanoid, Character, WalkSpeed, LocalPlayer, DataModel)\n";
     r.evidence += "static lua_newstate RVA 0x5322f90 (prologue verified)\n";
     r.evidence += "static lua_resume RVA 0x5326330 (prologue verified)\n";
-    r.evidence += "static 'lua_newstate' RVA 0x5322f90 (prologue verified)\n";
+    r.evidence += "static 'instance access requires an active engine entry' RVA 0x7a128c0\n";
+    r.evidence += "note: Vortex is a Rust/Bevy engine; instance layout and game root pointer require live validation.\n";
 
     return r;
 }
 
-std::string format_diag(const ScanResult& r ,    unsigned long pid) {
+std::string format_diag(const ScanResult& r, unsigned long pid) {
     std::string s;
     char buf[256];
     s += "vortex_executor_diag=1\n";
@@ -407,24 +409,24 @@ std::string format_diag(const ScanResult& r ,    unsigned long pid) {
     s += "character_ptr=" + hex_ptr(r.character_ptr) + " confidence=" + std::to_string(r.character_confidence) + "\n";
     s += "humanoid_ptr=" + hex_ptr(r.humanoid_ptr) + " confidence=" + std::to_string(r.humanoid_confidence) + "\n";
     std::snprintf(buf, sizeof(buf), "walkspeed=%.6g", r.walkspeed);
-    s += walkspeed=" + buf + " ok=" + std::string(r.walkspeed_ok ? "1" : "0") + " confidence=" + std::to_string(r.walkspeed_confidence) + "\n";
+    s += "walkspeed="; s += buf; s += " ok=" + std::string(r.walkspeed_ok ? "1" : "0") + " confidence=" + std::to_string(r.walkspeed_confidence) + "\n";
     s += "reason=" + r.reason + "\n";
     s += "evidence:\n" + r.evidence + "\n";
     return s;
 }
 
-void write_diag(const std::wstring& dir, const ScanResult& r ,    unsigned long pid) {
-    std::string text = format_diag(r , pid);
-    std::wstring p= std::string(pid);
+void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid) {
     vxipc::ensure_dir(vxipc::temp_root());
     vxipc::ensure_dir(dir);
-    vxipc::write_file_atomic(p,  text);
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"diag.txt"));
+    std::string text = format_diag(r, pid);
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.txt"), text);
 }
 
 bool consume_diag_trigger(const std::wstring& dir) {
-    std::wstring p = dir + L"\\diag.trigger";
+    std::wstring p = vxipc::path_in_dir(dir, L"diag.trigger");
     if (!vxipc::file_exists(p)) return false;
-    vxipc::delete_file(p(;
+    vxipc::delete_file(p);
     return true;
 }
 
