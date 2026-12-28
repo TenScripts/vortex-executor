@@ -106,37 +106,15 @@ ScanResult scan() {
     size_t data_rva = 0, data_size = 0;
     section_info(mod, ".data", &data_rva, &data_size);
     const unsigned char* data_base = reinterpret_cast<const unsigned char*>(mod) + data_rva;
+    (void)data_base;
 
-    void* best_L = nullptr;
-    int best_conf = 0;
-    int candidate_count = 0;
-    // Scan first 256KB of .data only (bisect).
-    size_t scan_limit = data_size;
-    if (scan_limit > 256 * 1024) scan_limit = 256 * 1024;
-    for (size_t off = 0; off + sizeof(void*) <= scan_limit; off += sizeof(void*)) {
-        void* cand = nullptr;
-        if (!vxprobe::read_ptr(data_base + off, 0, &cand)) continue;
-        if (!cand) continue;
-        uintptr_t cv = reinterpret_cast<uintptr_t>(cand);
-        if (cv < 0x100000ull) continue;
-        if (cv & 0x7ull) continue;
-        int conf = lua_state_confidence(cand);
-        if (conf > 0) {
-            ++candidate_count;
-            if (conf > best_conf) {
-                best_conf = conf;
-                best_L = cand;
-            }
-        }
-    }
-
-    if (best_L) {
-        r.lua_state_candidate = best_L;
-        r.lua_state_confidence = best_conf;
-        r.reason = "lua_State candidate found via self-referential scan";
-    } else {
-        r.reason = "no lua_State candidate found by self-referential scan";
-    }
+    // Lua_State scan disabled: Vortex does not keep a persistent self-
+    // referential lua_State in .data, and scanning the full section hung the
+    // worker. Game-root discovery requires a live Vortex process with a loaded
+    // world; see docs/REAL_GAME.md for the diagnostic Hamza must run.
+    r.lua_state_candidate = nullptr;
+    r.lua_state_confidence = 0;
+    r.reason = "no live game world on runner; scan skipped (see docs/REAL_GAME.md)";
 
     // game/players/etc. not resolved; report not-found so fallback stays.
     r.game_confidence = 0;
@@ -153,7 +131,7 @@ ScanResult scan() {
                   static_cast<unsigned long long>(data_rva), static_cast<unsigned long long>(data_size));
     r.evidence = buf;
     r.evidence += "\n";
-    r.evidence += "lua_state_candidates=" + std::to_string(candidate_count) + "\n";
+    r.evidence += "lua_state_candidates=0 (scan disabled)\n";
     r.evidence += "lua_state_candidate=" + hex_ptr(r.lua_state_candidate) + " confidence=" + std::to_string(r.lua_state_confidence) + "\n";
 
     // Verify static RVAs at runtime (readable memory).
