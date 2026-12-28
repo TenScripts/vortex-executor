@@ -1,0 +1,27 @@
+$injector = Join-Path $here "VxInjector.exe"
+$dll = Join-Path $here "VxDll.dll"
+if (-not (Test-Path $injector)) { Write-Host "Missing VxInjector.exe next to this script."; exit 1 }
+if (-not (Test-Path $dll)) { Write-Host "Missing VxDll.dll next to this script."; exit 1 }
+
+Write-Host "Injecting..."
+& $injector --pid $pid --dll $dll --wait 15
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Injector exit code $LASTEXITCODE (may already be attached). Continuing."
+}
+
+Start-Sleep -Seconds 5
+
+$vxrun = Join-Path $here "VxRun.exe"
+Write-Host "Triggering diag..."
+& $vxrun --pid $pid --diag | Out-File -FilePath (Join-Path $here "diag.txt") -Encoding utf8
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "VxRun diag exit code $LASTEXITCODE"
+}
+
+$tempRoot = $env:TEMP
+$ipcDir = Join-Path $tempRoot "VortexExec\$pid"
+$workerDiag = Join-Path $ipcDir "diag.txt"
+if (Test-Path $workerDiag) {
+    Copy-Item -Path $workerDiag -Destination (Join-Path $here "diag.txt") -Force
+    Write-Host "Copied worker diag.txt"
+}
