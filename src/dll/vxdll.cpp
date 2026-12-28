@@ -183,11 +183,13 @@ DWORD WINAPI worker_thread(LPVOID) {
                 ++runs;
                 last_ok = result.ok;
                 last_ms = result.elapsed_ms;
-                vxipc::write_file_atomic(out_path, vxipc::make_output(seq, result.ok, result.output));
-
-                // Write status immediately after a run as well as on the timer.
+                // Write status BEFORE out.txt so a client that sees the result
+                // also sees a fresh heartbeat. This avoids the recover race in
+                // tests/ipc_test.ps1 ("worker recovers after a timeout").
                 write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
                 last_status_tick = GetTickCount64();
+
+                vxipc::write_file_atomic(out_path, vxipc::make_output(seq, result.ok, result.output));
             }
         }
 
