@@ -75,6 +75,15 @@ Hamza runs `VxRun.exe --diag` on his PC while Vortex is in a game world, then
 sends back diag.txt. Until then, the fake tree remains the default and all
 existing tests stay green.
 
+## Turn 6 update
+
+The release zip now also contains `VxDiag.cmd` and `VxDiag.ps1` next to the
+binaries. The single step for Hamza: double-click `VxDiag.cmd` (one UAC
+prompt), wait for "DONE diag.txt is in this folder", and send back `diag.txt`.
+The diag keys unlock the real instance tree: with a non-zero `game_ptr` (and
+`players_ptr`, `local_player_ptr`, `character_ptr`, `humanoid_ptr`,
+`walkspeed`) the executor switches from the fake tree to the live Vortex tree.
+
 ## What a new session should do first
 
 1. Read `docs/REAL_GAME.md` and `docs/OFFSETS_0.12.0.md`.

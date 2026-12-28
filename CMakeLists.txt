@@ -123,8 +123,8 @@ if(WIN32)
   target_link_options(VxInjector PRIVATE "/MANIFESTUAC:level='requireAdministrator' uiAccess='false'")
   add_dependencies(VxInjector VxDll)
 
-  add_executable(VxRun src/injector/vxrun.cpp)
-  target_include_directories(VxRun PRIVATE src/common)
+  add_executable(VxRun src/injector/vxrun.cpp src/dll/vx_offsets.cpp)
+  target_include_directories(VxRun PRIVATE src/common src/dll)
   target_compile_definitions(VxRun PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
   target_compile_options(VxRun PRIVATE /W3 /utf-8)
 
