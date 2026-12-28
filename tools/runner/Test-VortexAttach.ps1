@@ -142,6 +142,10 @@ try {
     $record.inject_inside = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
     Save-Shot -Name 'after-inject.png'
 
+    # Enable instance-access hook (opt-in) so property accesses are captured.
+    $enHook = Invoke-Tool -Label 'enable-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook')
+    Log ($enHook.Text)
+
     if ($record.inject_inside) {
         Start-Sleep -Seconds 1
         $hello = Invoke-Tool -Label 'hello' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello")')
@@ -177,6 +181,11 @@ print("players", P.Name, #P:GetPlayers(), P.LocalPlayer and P.LocalPlayer.Name)
         $dumpLua = Invoke-Tool -Label 'dump-lua' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-lua')
         $record.game_output = $record.game_output + "`n" + $dumpLua.Text
         Set-Content -Path (Join-Path $resultDir 'dump_lua.txt') -Value $dumpLua.Text -Encoding utf8
+
+        # Capture the instance-access hook ring buffer (counts + entries).
+        $dumpHook = Invoke-Tool -Label 'dump-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-hook')
+        $record.game_output = $record.game_output + "`n" + $dumpHook.Text
+        Set-Content -Path (Join-Path $resultDir 'dump_hook.txt') -Value $dumpHook.Text -Encoding utf8
 
         $hello2 = Invoke-Tool -Label 'hello-again' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello again")')
         $record.second_hello_exit = $hello2.ExitCode
