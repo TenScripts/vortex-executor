@@ -15,6 +15,7 @@
 #include "vx_engine.h"
 #include "../common/vx_ipc.h"
 #include "vx_bridge.h"
+#include "vx_offsets.h"
 
 #ifndef VX_VERSION_STRING
 #define VX_VERSION_STRING "0.1.0"
