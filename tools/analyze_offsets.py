@@ -2,6 +2,8 @@
 """Static checks for Vortex 0.12.0 offsets. Usage: analyze_offsets.py <Vortex.exe>"""
 
 import hashlib
+import re
+import struct
 import sys
 
 try:
