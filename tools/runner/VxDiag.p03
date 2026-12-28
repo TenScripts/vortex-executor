@@ -1,0 +1,22 @@
+$logCandidates = @()
+$searchRoots = @($env:LOCALAPPDATA, $env:APPDATA)
+foreach ($r in $searchRoots) {
+    if ($r -and (Test-Path $r)) {
+        Get-ChildItem -Path $r -Recurse -Filter "*Vortex*.log" -ErrorAction SilentlyContinue | ForEach-Object { $logCandidates += $_.FullName }
+        Get-ChildItem -Path $r -Recurse -Filter "output_log*.txt" -ErrorAction SilentlyContinue | ForEach-Object { $logCandidates += $_.FullName }
+    }
+}
+foreach ($lc in ($logCandidates | Select-Object -Unique | Select-Object -First 3)) {
+    $dest = Join-Path $here ("vortex-log-" + (Split-Path $lc -Leaf))
+    Copy-Item -Path $lc -Destination $dest -Force -ErrorAction SilentlyContinue
+    Write-Host "Copied log: $lc -> $dest"
+}
+
+Write-Host ""
+Write-Host "DONE. Send diag.txt (and any vortex-log-*.txt) back to the executor team."
+$diagOut = Join-Path $here "diag.txt"
+Write-Host "diag.txt location: $diagOut"
+if (Test-Path $diagOut) {
+    Write-Host "---- diag.txt preview ----"
+    Get-Content $diagOut | Select-Object -First 30
+}
