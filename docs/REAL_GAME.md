@@ -86,6 +86,28 @@ print("Workspace children", #game.Workspace:GetChildren())
 5. No sign-in, password, or token ever. Do not include them in logs or
    commit messages.
 
+## Script to run on Hamza's PC
+
+The Windows runner cannot load a game world (no sign-in), so it cannot produce
+the live game-tree evidence. Run this on Hamza's PC instead:
+
+1. Build (or download the latest prerelease) and stage `VxDll.dll`,
+   `VxInjector.exe`, `VxRun.exe`.
+2. Start Vortex 0.12.0 normally and join any game world (so Players and
+   Workspace are populated).
+3. In a terminal:
+
+   ```powershell
+   .\VxInjector.exe --process Vortex.exe --dll .\VxDll.dll
+   .\VxRun.exe --diag
+   ```
+4. Copy the printed diag.txt path. Send back the whole file. Do not edit it.
+   Do not include any sign-in, password, or token.
+
+The diag must show non-zero `game_ptr`, `players_ptr`, `local_player_ptr`,
+`character_ptr`, `humanoid_ptr`, and a `walkspeed=` value. With that evidence
+the instance offsets can be filled in and the real proxy enabled.
+
 ## Limits
 
 - Windows x64 only.
