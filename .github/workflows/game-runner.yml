@@ -77,6 +77,7 @@ jobs:
             Invoke-WebRequest -Uri "$env:VORTEX_PARTS_BASE/Vortex.exe.part02" -Headers $headers -OutFile $p2
             if ((Get-Item $p1).Length -ne 70693376) { throw "part01 size mismatch" }
             if ((Get-Item $p2).Length -ne 70693376) { throw "part02 size mismatch" }
+            # concatenate
             $out = $env:VORTEX_EXE
             $fs = [System.IO.File]::Create($out)
             try {
@@ -91,6 +92,14 @@ jobs:
           Write-Host "ready Vortex.exe size=$($item.Length) sha256=$hash"
           if ($item.Length -ne 141386752 -or $hash -ne $env:VORTEX_HASH) { throw 'Vortex.exe checksum mismatch' }
           'have_vortex=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Static analysis of Vortex.exe
+        if: steps.vortex.outputs.have_vortex == 'true'
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pefile capstone 2>&1 | Select-Object -Last 3
+          New-Item -ItemType Directory -Force -Path $env:OUT_DIR | Out-Null
+          python .\tools\analyze_vortex.py $env:VORTEX_EXE | Tee-Object -FilePath (Join-Path $env:OUT_DIR 'vortex-static-analysis.txt')
 
       - name: Save Vortex 0.12.0 to Actions cache
         if: steps.vortex.outputs.have_vortex == 'true' && steps.vortex-cache.outputs.cache-hit != 'true'
