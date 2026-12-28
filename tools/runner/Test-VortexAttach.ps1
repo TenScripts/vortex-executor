@@ -149,23 +149,29 @@ try {
         $record.hello_output = $hello.Text
         Save-Shot -Name 'after-hello.png'
 
-        $probe = @'
+        $repoProbe = Join-Path $PSScriptRoot 'game_probe.luau'
+        if (Test-Path -LiteralPath $repoProbe) {
+            $probeFile = $repoProbe
+            Log "using repo script file: $repoProbe"
+        } else {
+            $probe = @'
 local P = game:GetService("Players")
 print("players", P.Name, #P:GetPlayers(), P.LocalPlayer and P.LocalPlayer.Name)
-local lp = P.LocalPlayer
-print("character", lp and lp.Character)
-local okChar, ch = pcall(function() return lp.Character end)
-print("character_pcall", okChar, ch)
-local okWs, ws = pcall(function() return lp.Character.Humanoid.WalkSpeed end)
-print("walkspeed_pcall", okWs, ws)
-print("workspace_children", #game.Workspace:GetChildren())
 '@
-        $probeFile = Join-Path $resultDir 'game_probe.luau'
-        Set-Content -LiteralPath $probeFile -Value $probe -Encoding utf8
+            $probeFile = Join-Path $resultDir 'game_probe.luau'
+            Set-Content -LiteralPath $probeFile -Value $probe -Encoding utf8
+        }
         $game = Invoke-Tool -Label 'game-probe' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--file', $probeFile)
         $record.game_exit = $game.ExitCode
         $record.game_output = $game.Text
         Save-Shot -Name 'after-game-probe.png'
+
+        # Refresh diag.txt on demand so the artifact carries the latest evidence.
+        $diagTrigger = Join-Path $ipcRoot "$($process.Id)\diag.trigger"
+        New-Item -ItemType File -Path $diagTrigger -Force | Out-Null
+        Start-Sleep -Seconds 2
+        $diag = Invoke-Tool -Label 'diag' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--diag')
+        $record.game_output = $record.game_output + "`n" + $diag.Text
 
         $hello2 = Invoke-Tool -Label 'hello-again' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello again")')
         $record.second_hello_exit = $hello2.ExitCode
