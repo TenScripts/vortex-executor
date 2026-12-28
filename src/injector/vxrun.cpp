@@ -252,73 +252,29 @@ int wmain(int argc, wchar_t** argv) {
         const std::wstring dir = vxipc::dir_for_pid(pid);
         vxipc::ensure_dir(vxipc::temp_root());
         vxipc::ensure_dir(dir);
-        // Read hook_meta.txt published by the worker.
-        std::string meta;
-        vxipc::read_file(vxipc::path_in_dir(dir, L"hook_meta.txt"), &meta, 4096);
-        // Parse buf= addr.
-        unsigned long long buf_addr = 0, idx_addr = 0, counts_addr = 0;
-        size_t cap = 0;
-        // simple parse
-        auto findv = [&](const char* key) -> std::string {
-            size_t pos = meta.find(key);
-            if (pos == std::string::npos) return "";
-            size_t eq = meta.find('=', pos);
-            if (eq == std::string::npos) return "";
-            size_t sp = meta.find_first_of(" \n", eq + 1);
-            return meta.substr(eq + 1, (sp == std::string::npos ? meta.size() : sp) - (eq + 1));
-        };
-        std::string b = findv("buf"); if (!b.empty()) sscanf(b.c_str(), "0x%llx", &buf_addr);
-        std::string c = findv("cap"); if (!c.empty()) cap = strtoull(c.c_str(), nullptr, 10);
-        std::string i = findv("idx_addr"); if (!i.empty()) sscanf(i.c_str(), "0x%llx", &idx_addr);
-        std::string cn = findv("counts"); if (!cn.empty()) sscanf(cn.c_str(), "0x%llx", &counts_addr);
-        if (!buf_addr || !idx_addr) {
-            std::cerr << "ERROR: hook meta missing (enable hook first?)\n" << meta;
+        // Delete any stale dump first.
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"dump_hook.txt"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_hook.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write dump_hook trigger\n";
             return 5;
         }
-        if (cap == 0) cap = 4096;
-        // Read index.
-        unsigned long long idx = 0;
-        {
-            SIZE_T got = 0;
-            ReadProcessMemory(OpenProcess(PROCESS_VM_READ, FALSE, pid), reinterpret_cast<LPCVOID>(idx_addr), &idx, sizeof(idx), &got);
-        }
-        // Build a synthetic dump locally.
-        std::cout << "hook_meta=" << meta;
-        std::cout << "hook_index=" << idx << "\n";
-        // Read type counts.
-        if (counts_addr) {
-            unsigned long long counts[256] = {};
-            SIZE_T got = 0;
-            ReadProcessMemory(OpenProcess(PROCESS_VM_READ, FALSE, pid), reinterpret_cast<LPCVOID>(counts_addr), counts, sizeof(counts), &got);
-            std::cout << "type_counts:\n";
-            for (int t = 0; t < 256; ++t) {
-                if (counts[t]) std::cout << "  type=" << t << " count=" << counts[t] << "\n";
+        // Wait for the DLL to write dump_hook.txt (up to 120 s).
+        std::string text;
+        bool got = false;
+        for (int w = 0; w < 1200; ++w) {
+            Sleep(100);
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"dump_hook.txt"))) {
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"dump_hook.txt"), &text, 1024 * 1024)) {
+                    got = true;
+                    break;
+                }
             }
         }
-        // Read latest up to 200 entries.
-        unsigned long long start = (idx > 200) ? (idx - 200) : 0;
-        std::cout << "entries (latest up to 200):\n";
-        // Need struct layout: instance(8) type(4)+pad(4) rdx(8) r8(8) r9(8) caller(8) bytes(16) = 64 bytes per entry? 
-        // Our HookEntry is 8+4+4pad? Actually struct: instance8, type_code4, then rdx8... compiler pads type_code to 8? Let's define stride 64.
-        const size_t stride = 64;
-        HANDLE hProc = OpenProcess(PROCESS_VM_READ, FALSE, pid);
-        for (unsigned long long i = start; i < idx; ++i) {
-            size_t slot = i % cap;
-            unsigned char buf[64] = {};
-            SIZE_T got = 0;
-            ReadProcessMemory(hProc, reinterpret_cast<LPCVOID>(buf_addr + slot * stride), buf, stride, &got);
-            uint64_t inst; memcpy(&inst, buf, 8);
-            uint32_t tc; memcpy(&tc, buf + 8, 4);
-            uint64_t rdxv, r8v, r9v, caller; 
-            memcpy(&rdxv, buf + 16, 8); memcpy(&r8v, buf + 24, 8); memcpy(&r9v, buf + 32, 8); memcpy(&caller, buf + 40, 8);
-            std::cout << "  idx=" << i << " inst=0x" << std::hex << inst << " type=" << std::dec << tc
-                      << " rdx=0x" << std::hex << rdxv << " r8=0x" << r8v << " r9=0x" << r9v
-                      << " caller_rva=0x" << caller << std::dec << " bytes=";
-            for (int j = 0; j < 16; ++j) printf("%02x", buf[48 + j]);
-            std::cout << "\n";
+        if (!got) {
+            std::cerr << "ERROR: timed out after 120 s waiting for dump_hook.txt\n";
+            return 5;
         }
-        CloseHandle(hProc);
-        // xref scan not available client-side; rely on dump_lua's xref scan.
+        std::cout << text;
         return 0;
     }
 
