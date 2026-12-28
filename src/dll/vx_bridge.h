@@ -51,6 +51,9 @@ bool consume_diag_trigger(const std::wstring& dir);
 // Returns true if <dir>\dump_lua.trigger exists (and deletes it).
 bool consume_dump_lua_trigger(const std::wstring& dir);
 
+// Returns true if <dir>\dump_hook.trigger exists (and deletes it).
+bool consume_dump_hook_trigger(const std::wstring& dir);
+
 // Hook the instance-access guard at module_base + 0x2321420.  Returns true on success.
 bool install_instance_hook(uintptr_t module_base);
 bool uninstall_instance_hook();
