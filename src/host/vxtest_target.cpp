@@ -2,6 +2,7 @@
 // It enables the same binary-signature mitigation used by Vortex, so
 // LoadLibrary of VxDll.dll would fail and only the manual mapper can work.
 
+#define _WIN32_WINNT 0x0A00
 #include <windows.h>
 
 #include <cstdio>
@@ -15,8 +16,8 @@ int wmain(int argc, wchar_t** argv) {
     }
 
     PROCESS_MITIGATION_BINARY_SIGNATURE_POLICY policy{};
-    policy.Flags = PROCESS_MITIGATION_BINARY_SIGNATURE_POLICY_ENABLE;
-    BOOL enabled = SetProcessMitigationPolicy(ProcessBinarySignaturePolicy, &policy, sizeof(policy));
+    policy.MicrosoftSignedOnly = 1;
+    BOOL enabled = SetProcessMitigationPolicy(ProcessSignaturePolicy, &policy, sizeof(policy));
 
     std::printf("VxTestTarget pid=%lu signature_policy=%s\n",
                 static_cast<unsigned long>(GetCurrentProcessId()),
