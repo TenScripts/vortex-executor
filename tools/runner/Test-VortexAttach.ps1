@@ -173,6 +173,11 @@ print("players", P.Name, #P:GetPlayers(), P.LocalPlayer and P.LocalPlayer.Name)
         $diag = Invoke-Tool -Label 'diag' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--diag')
         $record.game_output = $record.game_output + "`n" + $diag.Text
 
+        # Capture the live Lua state dump (registry, globals, string table, guard fn).
+        $dumpLua = Invoke-Tool -Label 'dump-lua' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-lua')
+        $record.game_output = $record.game_output + "`n" + $dumpLua.Text
+        Set-Content -Path (Join-Path $resultDir 'dump_lua.txt') -Value $dumpLua.Text -Encoding utf8
+
         $hello2 = Invoke-Tool -Label 'hello-again' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello again")')
         $record.second_hello_exit = $hello2.ExitCode
         $record.second_hello_out = $hello2.Text
