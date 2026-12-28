@@ -1,0 +1,38 @@
+name: Sync branch sources from main
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: branch to reset
+        required: true
+        default: runner-live-test
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Reset sources to main
+        run: |
+          git config user.name "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git fetch origin main
+          for p in $(git ls-tree --name-only origin/main); do
+            case "$p" in
+              .github|docs) continue ;;
+            esac
+            rm -rf "$p"
+            git checkout origin/main -- "$p"
+          done
+          git status --short
+          git add -A
+          git commit -m "sync: reset sources to main for clean build" || echo "no changes"
+          git push origin HEAD:${{ inputs.target }}
