@@ -16,12 +16,12 @@ function Assert-True([bool]$Condition, [string]$What, [string]$Detail = '') {
 
 function Invoke-Engine([int]$TargetPid, [string]$ScriptFile, [int]$TimeoutSeconds = 25) {
     $text = & $script:RunExe --pid $TargetPid --file $ScriptFile --timeout $TimeoutSeconds 2>&1 | Out-String
-    return @{ Code = $LASTEXITCODE; Text = $text.Trim() }
+    return @{ Code = $LASTEXITCODE; Text = ($text.Trim() -replace "`r`n", "`n") }
 }
 
 function Invoke-EngineScript([int]$TargetPid, [string]$Source, [int]$TimeoutSeconds = 25) {
     $text = & $script:RunExe --pid $TargetPid --script $Source --timeout $TimeoutSeconds 2>&1 | Out-String
-    return @{ Code = $LASTEXITCODE; Text = $text.Trim() }
+    return @{ Code = $LASTEXITCODE; Text = ($text.Trim() -replace "`r`n", "`n") }
 }
 
 function New-ScriptFile([string]$Name, [string]$Source) {
@@ -51,7 +51,8 @@ try {
 
     $injectText = & $script:InjectorExe --pid $target.Id --dll $script:Dll --wait 2 2>&1 | Out-String
     $injectCode = $LASTEXITCODE
-    Write-Host $injectText.Trim()
+    $injectText = $injectText.Trim() -replace "`r`n", "`n"
+    Write-Host $injectText
     Assert-True ($injectCode -eq 0) "VxInjector manual-mapped VxDll.dll" $injectText
     Assert-True ($injectText -match 'INJECT_OK') "DLL worker sent a heartbeat" $injectText
 

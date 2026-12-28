@@ -64,12 +64,13 @@ try {
     Write-Host "test: inject VxDll.dll into Vortex.exe"
     $injectText = & $injector --pid $vortex.Id --dll $dll --wait 2 2>&1 | Out-String
     $injectCode = $LASTEXITCODE
-    Write-Host $injectText.Trim()
+    $injectText = $injectText.Trim() -replace "`r`n", "`n"
+    Write-Host $injectText
     Assert-True ($injectCode -eq 0 -and $injectText -match 'INJECT_OK') "manual map and worker heartbeat succeed on Vortex" $injectText
     Assert-True (-not $vortex.HasExited) "Vortex is still alive after injection"
 
     Write-Host "test: run print('hello') and executor basics in Vortex"
-    $hello = & $run --pid $vortex.Id --script 'print("hello")' 2>&1 | Out-String
+    $hello = (& $run --pid $vortex.Id --script 'print("hello")' 2>&1 | Out-String) -replace "`r`n", "`n"
     Assert-True ($LASTEXITCODE -eq 0 -and $hello -match '(?m)^hello$') "print('hello') runs inside Vortex" $hello
     Assert-True (-not $vortex.HasExited) "Vortex is still alive after running print"
 
@@ -91,7 +92,7 @@ error("expected failure")
 '@
     $script = Join-Path $env:TEMP 'vx_vortex_basics.luau'
     [IO.File]::WriteAllText($script, $basics, [Text.UTF8Encoding]::new($false))
-    $out = & $run --pid $vortex.Id --file $script 2>&1 | Out-String
+    $out = (& $run --pid $vortex.Id --file $script 2>&1 | Out-String) -replace "`r`n", "`n"
     $code = $LASTEXITCODE
     Write-Host $out.Trim()
     Assert-True ($code -eq 2) "the final error() returns ERROR" $out
@@ -103,12 +104,12 @@ error("expected failure")
     Assert-True ($out -match '(?m)^part VxPart true true$') "Instance.new works in Vortex" $out
     Assert-True (-not $vortex.HasExited) "Vortex is still alive after an error"
 
-    $again = & $run --pid $vortex.Id --script 'print("again", getgenv().n)' 2>&1 | Out-String
+    $again = (& $run --pid $vortex.Id --script 'print("again", getgenv().n)' 2>&1 | Out-String) -replace "`r`n", "`n"
     Assert-True ($LASTEXITCODE -eq 0 -and $again -match '(?m)^again 7$') "Vortex runs a second script after the error" $again
 
     $loopOk = $true
     for ($i = 0; $i -lt 6; $i++) {
-        $r = & $run --pid $vortex.Id --script "print('loop $i')" 2>&1 | Out-String
+        $r = (& $run --pid $vortex.Id --script "print('loop $i')" 2>&1 | Out-String) -replace "`r`n", "`n"
         if ($LASTEXITCODE -ne 0 -or $r -notmatch "loop $i") { $loopOk = $false }
     }
     Assert-True $loopOk "six more scripts run without restarting Vortex"
