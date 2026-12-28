@@ -33,5 +33,16 @@ Other:
 - reason=<text>
 - evidence=<text>
 
+New evidence keys (printed in the evidence: block, not top-level):
+- regions_scanned=<n>
+- bytes_scanned=<n>
+- ptrs_checked=<n>
+- timed_out=0|1
+- lua_state_candidates=<n>
+- lua_state_candidate_N=0x... confidence=<0..100>
+- instance_name_hits=<n>
+- instance_candidates=<n>
+- inst_candidate_N base=0x... name=<str> name_offset=<n> hits=<n>
+
 Apply with: VxRun.exe --apply-diag <path to diag.txt>
 (or place diag.txt next to VxDll.dll and it is read on attach).
