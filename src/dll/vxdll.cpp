@@ -206,6 +206,13 @@ DWORD WINAPI worker_thread(LPVOID) {
             vxb::write_diag(dir, sr, GetCurrentProcessId());
         }
 
+        // On-demand Lua dump: VxRun.exe --dump-lua writes dump_lua.trigger;
+        // we scan and write dump_lua.txt.
+        if (vxb::consume_dump_lua_trigger(dir)) {
+            std::string dump = vxb::dump_lua();
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.txt"), dump);
+        }
+
         Sleep(25);
     }
 }
