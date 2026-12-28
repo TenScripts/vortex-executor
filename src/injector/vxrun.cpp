@@ -1,0 +1,147 @@
+// VxRun.exe - send one script to an attached Vortex (or test target) process.
+//
+// Usage:
+//   VxRun.exe --pid N --script "print('hello')"
+//   VxRun.exe --pid N --file script.luau [--timeout seconds]
+//
+// Exit codes: 0 script OK, 2 script error, 3 timeout/no result, 4 not attached,
+//             5 bad arguments or file read error.
+
+#include <windows.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "../common/vx_ipc.h"
+
+namespace {
+
+std::string wide_to_utf8(const std::wstring& s) {
+    if (s.empty()) return std::string();
+    int n = WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return std::string();
+    std::string out(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+void usage() {
+    std::cout << "Usage: VxRun.exe --pid N (--script \"luau source\" | --file path) [--timeout seconds]\n";
+}
+
+bool parse_ull(const std::wstring& s, unsigned long long* out) {
+    wchar_t* end = nullptr;
+    unsigned long long v = wcstoull(s.c_str(), &end, 10);
+    if (end == s.c_str() || *end != 0) return false;
+    *out = v;
+    return true;
+}
+
+}  // namespace
+
+int wmain(int argc, wchar_t** argv) {
+    DWORD pid = 0;
+    std::wstring script_w;
+    std::wstring file;
+    unsigned timeout_seconds = 25;
+
+    for (int i = 1; i < argc; ++i) {
+        std::wstring arg = argv[i];
+        auto next = [&](std::wstring* out) -> bool {
+            if (i + 1 >= argc) return false;
+            *out = argv[++i];
+            return true;
+        };
+        if (arg == L"--help" || arg == L"-h") {
+            usage();
+            return 0;
+        } else if (arg == L"--pid") {
+            std::wstring v;
+            unsigned long long n = 0;
+            if (!next(&v) || !parse_ull(v, &n) || n == 0 || n > 0xFFFFFFFFull) {
+                std::cerr << "Bad --pid\n";
+                return 5;
+            }
+            pid = static_cast<DWORD>(n);
+        } else if (arg == L"--script") {
+            if (!next(&script_w)) { usage(); return 5; }
+        } else if (arg == L"--file") {
+            if (!next(&file)) { usage(); return 5; }
+        } else if (arg == L"--timeout") {
+            std::wstring v;
+            unsigned long long n = 0;
+            if (!next(&v) || !parse_ull(v, &n) || n == 0 || n > 120) {
+                std::cerr << "Bad --timeout\n";
+                return 5;
+            }
+            timeout_seconds = static_cast<unsigned>(n);
+        } else {
+            std::cerr << "Unknown argument\n";
+            usage();
+            return 5;
+        }
+    }
+
+    if (pid == 0 || (script_w.empty() && file.empty())) {
+        usage();
+        return 5;
+    }
+
+    std::string script;
+    if (!file.empty()) {
+        if (!vxipc::read_file(file, &script, 4 * 1024 * 1024)) {
+            std::wcerr << L"ERROR: cannot read script file " << file << L"\n";
+            return 5;
+        }
+    } else {
+        script = wide_to_utf8(script_w);
+    }
+
+    vxipc::Status st = vxipc::read_status(pid);
+    if (!vxipc::status_fresh(st)) {
+        std::cerr << "ERROR: no live VxDll worker for PID " << pid << " (inject first)\n";
+        return 4;
+    }
+
+    const std::wstring dir = vxipc::dir_for_pid(pid);
+    vxipc::ensure_dir(vxipc::temp_root());
+    vxipc::ensure_dir(dir);
+    const std::wstring req_txt = vxipc::path_in_dir(dir, L"req.txt");
+    const std::wstring req_seq = vxipc::path_in_dir(dir, L"req.seq");
+
+    unsigned long long seq = (GetTickCount64() & 0x7FFFFFFFull) + 1;
+    unsigned long long old_seq = 0;
+    std::string old_text;
+    if (vxipc::read_file(req_seq, &old_text, 128)) old_seq = vxipc::parse_u64(old_text);
+    if (seq == old_seq) ++seq;
+
+    if (!vxipc::write_file_atomic(req_txt, script)) {
+        std::cerr << "ERROR: cannot write request file\n";
+        return 5;
+    }
+    if (!vxipc::write_file_atomic(req_seq, std::to_string(seq))) {
+        std::cerr << "ERROR: cannot write request sequence\n";
+        return 5;
+    }
+
+    ULONGLONG start = GetTickCount64();
+    for (;;) {
+        vxipc::Output out = vxipc::read_output(pid);
+        if (out.present && out.seq == seq) {
+            if (!out.body.empty()) {
+                std::fwrite(out.body.data(), 1, out.body.size(), stdout);
+                if (out.body.back() != '\n') std::fputc('\n', stdout);
+                std::fflush(stdout);
+            }
+            return out.ok ? 0 : 2;
+        }
+        if (GetTickCount64() - start > static_cast<ULONGLONG>(timeout_seconds) * 1000ull) {
+            std::cerr << "ERROR: timed out waiting for the script result\n";
+            return 3;
+        }
+        Sleep(20);
+    }
+}
