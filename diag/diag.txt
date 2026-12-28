@@ -1,0 +1,35 @@
+vortex_executor_diag=1
+pid=17772
+module_base=0x7ff798ae0000
+module_size=0x86e2000
+lua_state_candidate=0x0 confidence=0
+game_ptr=0x0 confidence=0
+players_ptr=0x0 confidence=0
+local_player_ptr=0x0 confidence=0
+character_ptr=0x0 confidence=0
+humanoid_ptr=0x0 confidence=0
+walkspeed=walkspeed=0 ok=0 confidence=0
+reason=no lua_State candidate passed strong self-reference check; no instance name hits (time budget hit)
+evidence:
+module_base=0x7ff798ae0000 module_size=0x86e2000 regions_scanned=146 bytes_scanned=69324800 ptrs_checked=296088 timed_out=1
+lua_state_candidates=0
+lua_state_candidate=0x0 confidence=0
+lua_state_candidate=0x0 confidence=0
+instance_name_hits=0
+instance_candidates=0
+game_ptr=0x0 confidence=0
+players_ptr=0x0 confidence=0
+local_player_ptr=0x0 confidence=0
+character_ptr=0x0 confidence=0
+humanoid_ptr=0x0 confidence=0
+static_rva_checks:
+  lua_newstate RVA 0x5322f90 -> 0x7ff79de02f90 readable=1
+  lua_resume RVA 0x5326330 -> 0x7ff79de06330 readable=1
+  instance_string_cluster RVA 0x59c2000 -> 0x7ff79e4a2000 readable=1
+  instance_access_guard_str RVA 0x7a128c0 -> 0x7ff7a04f28c0 readable=1
+static string cluster (instance names) RVA 0x59c2000..0x59c2600 (Players, Workspace, Humanoid, Character, WalkSpeed, LocalPlayer, DataModel)
+static lua_newstate RVA 0x5322f90 (prologue verified)
+static lua_resume RVA 0x5326330 (prologue verified)
+static 'instance access requires an active engine entry' RVA 0x7a128c0
+note: Vortex is a Rust/Bevy engine; instance layout and game root pointer require live validation.
+

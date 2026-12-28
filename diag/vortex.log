@@ -1,0 +1,43 @@
+04:29:05.022 [main/INFO] Vortex v0.12.0 starting on 2026-12-28
+04:29:06.538 [main/INFO] graphics device: NVIDIA GeForce GTX 1060 3GB (discrete gpu, 10de:1c02) on dx12, driver 32.0.15.8163
+04:29:06.968 [main/INFO] initializing rendering
+04:30:04.655 [main/INFO] launching game 1621
+04:30:04.686 [main/INFO] verifying the launch of game 1621
+04:30:04.852 [main/INFO] verified user 121001 for game 1621
+04:30:04.853 [main/INFO] connecting to the game server at 51.81.85.45:20020
+04:30:04.955 [main/INFO] connected to the game server
+04:30:04.988 [main/INFO] received the welcome for user 121001
+04:30:05.122 [main/INFO] received the world at tick 261258: 553315 bytes
+04:30:05.287 [main/INFO] applied the world at tick 261258
+04:50:05.032 [main/INFO] the connection to the game server ended: closed with code 27: You have been kicked for being idle for too long.
+04:50:05.036 [main/INFO] the game ended: Kicked("You have been kicked for being idle for too long.")
+13:47:49.614 [main/INFO] closing the current game
+13:47:49.681 [main/WARN] couldn't forget a destroyed click detector: the instance world has been dropped
+13:47:49.687 [main/INFO] closed the current game in 73 ms
+13:47:49.800 [main/INFO] initializing rendering
+13:47:49.855 [main/INFO] started the next game in 242 ms
+13:48:24.798 [main/INFO] launching game 11
+13:48:24.814 [main/INFO] verifying the launch of game 11
+13:48:24.931 [main/INFO] verified user 121001 for game 11
+13:48:24.932 [main/INFO] connecting to the game server at 51.81.85.45:20007
+13:48:24.998 [main/INFO] connected to the game server
+13:48:25.064 [main/INFO] received the welcome for user 121001
+13:48:25.163 [main/INFO] received the world at tick 5708: 622063 bytes
+13:48:25.226 [main/INFO] applied the world at tick 5708
+14:46:02.265 [main/INFO] the connection to the game server ended: closed with code 27: You have been kicked for being idle for too long.
+14:46:02.267 [main/INFO] the game ended: Kicked("You have been kicked for being idle for too long.")
+15:10:29.663 [main/INFO] closing the current game
+15:10:29.796 [main/INFO] closed the current game in 132 ms
+15:10:29.915 [main/INFO] initializing rendering
+15:10:29.966 [main/INFO] started the next game in 303 ms
+16:30:41.324 [main/INFO] Vortex v0.12.0 starting on 2026-12-28
+16:30:42.941 [main/INFO] graphics device: NVIDIA GeForce GTX 1060 3GB (discrete gpu, 10de:1c02) on dx12, driver 32.0.15.8163
+16:30:43.430 [main/INFO] initializing rendering
+16:31:01.443 [main/INFO] launching game 14392
+16:31:01.455 [main/INFO] verifying the launch of game 14392
+16:31:01.788 [main/INFO] verified user 121001 for game 14392
+16:31:01.788 [main/INFO] connecting to the game server at 51.68.198.167:20018
+16:31:02.155 [main/INFO] connected to the game server
+16:31:02.371 [main/INFO] received the welcome for user 121001
+16:31:02.778 [main/INFO] received the world at tick 109128: 125754 bytes
+16:31:02.990 [main/INFO] applied the world at tick 109128
