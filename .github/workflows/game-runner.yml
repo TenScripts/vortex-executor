@@ -103,19 +103,25 @@ jobs:
           path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
-      - name: Download executor build-149
+      - name: Download executor build 88ad7fec
+        if: steps.vortex.outputs.have_vortex == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: VortexExecutor-win64-build2
+          run-id: 52391602552
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build\download
+
+      - name: Stage executor build 88ad7fec
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
           $dir = Join-Path $PWD 'build\bin'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $zip = Join-Path $env:RUNNER_TEMP 'VortexExecutor-win64.zip'
-          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/octet-stream' }
-          Invoke-WebRequest -Uri 'https://api.github.com/repos/TenScripts/vortex-executor/releases/assets/960155975' -OutFile $zip -Headers @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/octet-stream' }
-          Expand-Archive -Path $zip -DestinationPath $dir -Force
+          $zip = Get-ChildItem -Path (Join-Path $PWD 'build\download') -Filter 'VortexExecutor-win64.zip' -Recurse | Select-Object -First 1
+          if (-not $zip) { throw 'VortexExecutor-win64.zip not found in downloaded artifact' }
+          Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
           Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Live scan in a real game
