@@ -150,8 +150,21 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr << "ERROR: cannot write diag trigger\n";
             return 5;
         }
-        ULONGLONG start = GetTickCount64();
+        // The scan has a 60 s budget, so wait up to 90 s and print the
+        // progress file while it runs.  The old fixed 10 s wait made diag.txt
+        // look empty.
+        const ULONGLONG start = GetTickCount64();
+        std::string last_progress;
         for (;;) {
+            std::string prog;
+            if (vxipc::read_file(vxipc::path_in_dir(dir, L"diag.progress"), &prog, 4096)) {
+                while (!prog.empty() && (prog.back() == '\n' || prog.back() == '\r')) prog.pop_back();
+                if (prog != last_progress) {
+                    last_progress = prog;
+                    std::cout << "[diag " << (GetTickCount64() - start) / 1000 << " s] " << prog << "\n";
+                    std::cout.flush();
+                }
+            }
             if (vxipc::file_exists(vxipc::path_in_dir(dir, L"diag.txt"))) {
                 std::string text;
                 if (vxipc::read_file(vxipc::path_in_dir(dir, L"diag.txt"), &text, 64 * 1024)) {
@@ -161,11 +174,11 @@ int wmain(int argc, wchar_t** argv) {
                 }
                 return 0;
             }
-            if (GetTickCount64() - start > 10000) {
-                std::cerr << "ERROR: timed out waiting for diag.txt\n";
+            if (GetTickCount64() - start > 90000) {
+                std::cerr << "ERROR: timed out after 90 s waiting for diag.txt\n";
                 return 3;
             }
-            Sleep(50);
+            Sleep(100);
         }
     }
 
