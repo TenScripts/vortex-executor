@@ -77,7 +77,7 @@ print("typeof", typeof(fn), type(game), typeof(Instance), typeof(Instance.new))
     Assert-True ($r.Text -match '(?m)^id Vortex 0\.12\.0$') "identifyexecutor returns Vortex and version" $r.Text
     Assert-True ($r.Text -match '(?m)^shared 5$') "getgenv table is writable" $r.Text
     Assert-True ($r.Text -match '(?m)^load function 42 nil$') "loadstring compiles and returns a function" $r.Text
-    Assert-True ($r.Text -match '(?m)^typeof function table function table$') "game and Instance exist" $r.Text
+    Assert-True ($r.Text -match '(?m)^typeof function table table function$') "game and Instance exist" $r.Text
 
     $persist = Invoke-EngineScript $target.Id 'print("again", getgenv().shared_x)'
     Assert-True ($persist.Code -eq 0 -and $persist.Text -match '(?m)^again 5$') "getgenv persists across runs" $persist.Text
