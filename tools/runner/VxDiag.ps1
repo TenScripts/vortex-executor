@@ -21,7 +21,7 @@ Remove-Item $tmpProg -Force -ea 0
 & "$h\VxInjector.exe" --pid $p --dll "$h\VxDll.dll" --wait 15
 Write-Host "Injected. The scan runs inside Vortex and takes up to 45 s."
 
-# 3. Trigger an on-demand scan and poll for the result file (120 s max).
+# 3. Trigger an on-demand scan and poll for the result file (90 s max).
 #    The old script waited a fixed 10 s, but the scan needs longer, so
 #    diag.txt looked empty.
 $runOut = Join-Path $h 'diag_run.txt'
@@ -52,12 +52,12 @@ while ((Get-Date) -lt $deadline) {
 }
 
 if (-not $found) {
-  Write-Host "No diag.txt after 120 s. Still copying anything that exists."
+  Write-Host "No diag.txt after 90 s. Still copying anything that exists."
 }
 
 # 4. Copy every evidence file next to this script.
 $copied = @()
-foreach ($f in @('diag.txt', 'diag.progress', 'status.txt', 'real_tree.txt', 'scan.started', 'scan.done', 'diag.written')) {
+foreach ($f in @('diag.txt', 'diag.progress', 'status.txt', 'real_tree.txt', 'scan.started', 'scan.done', 'diag.written', 'dump_lua.txt')) {
   $src = Join-Path $tmp $f
   if (Test-Path $src) { Copy-Item $src (Join-Path $h $f) -Force; $copied += $f }
 }
@@ -72,6 +72,24 @@ if (Test-Path (Join-Path $h 'diag.txt')) {
 } else {
   Write-Host "diag.txt is still missing. Is Vortex inside a game world (not the menu)?"
 }
+
+# 4b. Trigger an on-demand Lua structure dump and poll for it (120 s max).
+$dumpOut = Join-Path $h 'dump_lua_run.txt'
+Remove-Item $dumpOut -Force -ea 0
+$rx2 = Start-Process -FilePath "$h\VxRun.exe" -ArgumentList @('--pid', $p, '--dump-lua') `
+      -RedirectStandardOutput $dumpOut -RedirectStandardError "$h\dump_lua_run.err" -PassThru -NoNewWindow
+
+$startAt2 = Get-Date
+$deadline2 = $startAt2.AddSeconds(120)
+$found2 = $false
+while ((Get-Date) -lt $deadline2) {
+  if (Test-Path (Join-Path $tmp 'dump_lua.txt')) { $found2 = $true; break }
+  Start-Sleep -Milliseconds 700
+}
+if (Test-Path (Join-Path $tmp 'dump_lua.txt')) { Copy-Item (Join-Path $tmp 'dump_lua.txt') (Join-Path $h 'dump_lua.txt') -Force }
+if (Test-Path $dumpOut) { Copy-Item $dumpOut (Join-Path $h 'dump_lua_run.txt') -Force }
+if (-not $rx2.HasExited) { Stop-Process -Id $rx2.Id -Force -ea 0 }
+Write-Host "dump_lua.txt found=$found2"
 
 # 5. Copy the Vortex log too; it helps with attach problems.
 $lg = Join-Path $env:LOCALAPPDATA 'Vortex\logs\vortex.log'
