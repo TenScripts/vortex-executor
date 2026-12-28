@@ -869,7 +869,7 @@ void install_environment(lua_State* L) {
 
     // Instance global.
     lua_newtable(L);
-    register_function(L, methods, "new", instance_new);
+    register_function(L, lua_gettop(L), "new", instance_new);
     lua_setglobal(L, "Instance");
 
     // game (DataModel) with a small set of useful services.
@@ -911,7 +911,7 @@ bool Engine::init(std::string* error) {
 
     impl_->L = luaL_newstate();
     if (!impl_->L) {
-        if (error) *error = "engine init failed";
+        if (error) *error = "luaL_newstate failed";
         return false;
     }
 
