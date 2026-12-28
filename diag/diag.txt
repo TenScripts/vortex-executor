@@ -11,7 +11,7 @@ humanoid_ptr=0x0 confidence=0
 walkspeed=walkspeed=0 ok=0 confidence=0
 reason=no lua_State candidate passed strong self-reference check; no instance name hits (time budget hit)
 evidence:
-module_base=0x7ff798ae0000 module_size=0x86e2000 regions_scanned=146 bytes_scanned=69324800 ptrs_checked=296088 timed_out=1
+module_base=0x7ff798ae0000 module_size=0x86e2000 regions_scanned=148 bytes_scanned=69341184 ptrs_checked=298003 timed_out=1
 lua_state_candidates=0
 lua_state_candidate=0x0 confidence=0
 lua_state_candidate=0x0 confidence=0
