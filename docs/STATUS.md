@@ -1,6 +1,21 @@
 # Real game bridge - status
 
-Updated: 2026-12-28 (turn 10 - scan speed and aim fix)
+Updated: 2026-12-28 (turn 11 - CI green fix + keep scan)
+
+## Turn 11 changes
+
+- `src/dll/vxdll.cpp`: in the worker run loop, `write_status` now runs BEFORE
+  `write_file_atomic(out.txt)`. The previous order wrote the result first, so a
+  client that read the result and immediately queried status could see a stale
+  heartbeat older than 5 s ("no live VxDll worker"). This is what made
+  `tests/ipc_test.ps1` fail on "worker recovers after a timeout" in CI run 147.
+- The scan itself is unchanged from turn 10 (60 s budget, private RW first,
+  evidence output). It still runs once at startup on the worker thread.
+- Layout research branch `luau-layout-research` was not present yet at the time
+  of this push; offsets remain the Luau 0.665 values documented below. Re-check
+  that branch before the next scan change and adopt its offsets if it appears.
+- CI run 147 was red; this push should restore green and publish a new
+  prerelease (`build-<run_number>`).
 
 ## Goal
 
@@ -31,46 +46,45 @@ game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 50
 1. **The scan was far too slow.** Every 8-byte pointer of every region called
    `VirtualQuery` twice (once in `vxprobe::readable`, once inside
    `vxprobe::read_ptr`). That is about 15 000 pointers per second, so the 20 s
-   budget covered only ~2.4 MB. The old `bytes_scanned` counted whole regions
-   that the loop never finished. The walk also started at address 0, so the
-   budget went to low mapped-file regions and never reached the heap.
-2. **The time budget was too small** and there was no progress output, so a
-   slow pass looked like a hang.
-3. **The diag chain had a timing race** (10 s wait versus a 20 s scan), and
+   budget covered only ~2.4 MB of the ~69 MB it reported entering. The
+   `bytes_scanned` number counted whole regions that the loop never finished.
+   The walk also started at address 0, so the budget went to low mapped-file
+   regions and never reached the heap around the image base.
+2. **The time budget was too small** for a full pass, and there was no progress
+   output, so a slow pass looked like a hang.
+3. **The diag chain had a timing race** (10 s wait versus a 20 s scan) and
    `VxDll`'s worker slept 60 s before its first status write.
-4. **Offsets were not confirmed against a live candidate.** The assumed layout
-   is close to Luau 0.665, but the old check only searched
-   `global_State + 0x2d0..0x340` for the back pointer, and the scan never
-   reached the heap to test it.
+4. **Offsets were not confirmed against a real candidate.** The assumed layout
+   was close (it matches Luau 0.665), but the self-reference check searched only
+   `global_State + 0x2d0..0x340`, and the scan never reached the heap to test it.
 
 ## What turn 10 changed
 
 - `src/dll/vx_bridge.cpp` rewritten:
-  - All reads use `ReadProcessMemory` on the current process. The kernel
+  - All reads now use `ReadProcessMemory` on the current process. The kernel
     validates the range, so no `__try` is needed in the hot path and a freed
-    region cannot crash Vortex. Throughput is about 1 GB/s instead of 15 k
-    pointers per second.
+    region cannot crash Vortex. Throughput is ~1 GB/s instead of 15 k ptr/s.
   - Only committed, writable regions are scanned: private RW heap first, then
     the image's writable `.data`. Mapped files, read-only, guard and reserved
     regions are skipped and counted.
   - Time budget raised to 60 s, with a `diag.progress` file written from the
-    DLL and mirrored by `VxRun --diag` and `VxDiag.ps1`.
+    DLL (`phase: ...`) and mirrored by `VxRun --diag` and `VxDiag.ps1`.
   - Pass 1 (cheap anchors): pointers into `.text` near `lua_newstate` and
     `lua_resume`, pointers into the instance-name string cluster
-    `0x59c2000..0x59c2600`, and pointers to the guard string `0x7a128c0`.
+    `0x59c2000..0x59c2600`, pointers to the guard string `0x7a128c0`.
   - Pass 2 (`lua_State`): every aligned heap pointer is probed once. The check
-    uses the real Luau 0.665 layout and keeps the older `next`-pointer layout
-    as a fallback.
+    uses the real Luau 0.665 layout (see below) and keeps both the 3-byte-header
+    layout and the older `next`-pointer layout as a fallback.
   - Pass 3: groups name references by 32-byte base and counts how many distinct
-    known names sit within 0x200 bytes.
+    known names sit within 0x200 bytes (an instance layer should hold several).
   - Evidence now includes per-region lines, the top 10 strong candidates with
     layout, tag, status, `ci`/`base_ci`/`stack`/`global` and 64 raw bytes, the
-    top 10 near misses with the reason each failed, up to 25 raw string refs
+    top 10 near misses with the reason each failed, up to 40 raw string refs,
     and the region counters.
 - `src/dll/vxdll.cpp`: worker sleep before the first status write reduced from
   60 s to 1.5 s so `VxDiag.ps1` no longer times out first.
-- `src/injector/vxrun.cpp`: `--diag` waits up to 90 s and prints the progress
-  file instead of a fixed 10 s wait.
+- `src/injector/vxrun.cpp`: `--diag` now waits up to 90 s and prints the
+  progress file instead of a fixed 10 s wait.
 - `tools/runner/VxDiag.ps1`: injects, starts the scan, polls
   `%TEMP%\VortexExec\<PID>\diag.txt` for 90 s, prints progress, copies
   `diag.txt`, `diag.progress`, `status.txt`, `real_tree.txt` and the run log.
@@ -90,7 +104,7 @@ game.Players.LocalPlayer.Character.Humanoid.WalkSpeed = 50
 `global_State`: `strt` at `+0x00` (`hash` `+0x00`, `nuse` `+0x08`, `size`
 `+0x0c`), `frealloc` `+0x10`, `ud` `+0x18`, `currentwhite` `+0x20`,
 `gcstate` `+0x21`, then the GC lists. The scan finds the `mainthread`
-back-pointer by scanning `global_State` for a pointer equal to the candidate
+back-pointer by scanning `global_State` for a pointer equal to the candidate,
 and reports its offset (`selfref_off`) instead of guessing.
 
 The older layout (a `next` pointer first) puts every field 8 bytes later; the
@@ -99,6 +113,7 @@ scan probes both and reports which one matched (`layout=1|2`).
 ## What is left
 
 1. Run the new build on the PC inside a game world and send back `diag.txt`.
+   The diag now says which phase worked and why each candidate failed.
 2. With a real `lua_State` pointer, read the registry and the global table from
    it, and confirm the `selfref_off` value for `global_State.mainthread`.
 3. Use the instance-name references (loc, target, names_near) to find the live
@@ -110,13 +125,13 @@ scan probes both and reports which one matched (`layout=1|2`).
 
 Read `diag.txt` and check, in this order:
 
-1. `private_rw` and `image_rw`: if `private_rw` is 0, the region filter is wrong
-   for this build.
+1. `private_rw` and `image_rw` counters: if `private_rw` is 0, the region
+   filter is wrong for this build.
 2. `candidate_pointers`: if it is 0, the `tt == 9` prefilter is wrong and the
    tag offset must be checked from raw bytes.
 3. `lua_state_candidates` and the `lua_state_candidate_N` lines: if a candidate
    shows `selfref=1` with an offset, record that offset as `mainthread`.
-4. `near_miss_N` `why=` lists: they show which check rejects plausible pointers.
+4. `near_miss_N` `why=` lists: it shows which check rejects plausible pointers.
 5. `string_cluster_refs` and `string_ref` lines: these give the live address of
    each class-name string; `inst_candidate_N names_near` then shows objects
    that hold several names at once.
