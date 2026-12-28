@@ -65,7 +65,7 @@ int lua_state_confidence(const void* cand) {
     if (!vxprobe::readable(cand, 0x80)) return 0;
     void* ci = nullptr, *base_ci = nullptr, *g = nullptr;
     if (!vxprobe::read_ptr(cand, 0x18, &g)) return 0;
-    if (!g || !vxprobe::readable(g, 0x700)) return 0;
+    if (!g || !vxprobe::readable(g, 0x340)) return 0;
     if (!vxprobe::read_ptr(cand, 0x20, &ci)) return 0;
     if (!vxprobe::read_ptr(cand, 0x40, &base_ci)) return 0;
     if (!ci || !base_ci) return 0;
@@ -110,9 +110,9 @@ ScanResult scan() {
     void* best_L = nullptr;
     int best_conf = 0;
     int candidate_count = 0;
-    // Bound the scan so it cannot hang the worker for minutes.  Vortex's
-    // .data section can be tens of MB; cap at 8 MB of slots.
-    const size_t kMaxScanBytes = 8 * 1024 * 1024;
+    // Bound the scan so it cannot hang the worker.  Vortex's .data section can
+    // be tens of MB; cap at 2 MB of slots and pre-filter obvious non-pointers.
+    const size_t kMaxScanBytes = 2 * 1024 * 1024;
     size_t scan_limit = data_size;
     if (scan_limit > kMaxScanBytes) scan_limit = kMaxScanBytes;
     if (data_size > 0) {
@@ -120,6 +120,9 @@ ScanResult scan() {
             void* cand = nullptr;
             if (!vxprobe::read_ptr(data_base + off, 0, &cand)) continue;
             if (!cand) continue;
+            uintptr_t cv = reinterpret_cast<uintptr_t>(cand);
+            if (cv < 0x100000ull) continue;
+            if (cv & 0x7ull) continue;
             int conf = lua_state_confidence(cand);
             if (conf > 0) {
                 ++candidate_count;
@@ -130,15 +133,18 @@ ScanResult scan() {
             }
         }
     }
-    // Fallback: scan only the first 4 MB of the image (not the whole 141 MB).
+    // Fallback: scan only the first 1 MB of the image (not the whole 141 MB).
     if (!best_L) {
         const unsigned char* base = reinterpret_cast<const unsigned char*>(mod);
         size_t fb_limit = r.module_size;
-        if (fb_limit > 4 * 1024 * 1024) fb_limit = 4 * 1024 * 1024;
+        if (fb_limit > 1 * 1024 * 1024) fb_limit = 1 * 1024 * 1024;
         for (size_t off = 0; off + sizeof(void*) <= fb_limit; off += sizeof(void*)) {
             void* cand = nullptr;
             if (!vxprobe::read_ptr(base + off, 0, &cand)) continue;
             if (!cand) continue;
+            uintptr_t cv = reinterpret_cast<uintptr_t>(cand);
+            if (cv < 0x100000ull) continue;
+            if (cv & 0x7ull) continue;
             int conf = lua_state_confidence(cand);
             if (conf > 0) {
                 ++candidate_count;
