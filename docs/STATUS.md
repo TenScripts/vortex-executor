@@ -35,15 +35,19 @@ Commit `987d1f0` is green in Windows CI (run 11) and released as prerelease
 
 ## What is left
 
-1. Find Vortex 0.12.0's live game root pointer and instance layout. Static
-   evidence: image base 0x140000000, SizeOfImage 0x86e2000; instance-name
-   string cluster at RVA 0x59c2000..0x59c2600; Vortex is a Rust/Bevy engine
-   with a Luau scripting layer ("vortex_engine::instances"). Offsets must be
-   validated live.
+1. Find Vortex 0.12.0's live game root pointer and instance layout. The Windows
+   runner cannot produce this: Vortex stays at the main menu (no sign-in / no
+   game world) on the headless runner, so the diag reports game_ptr=0. Hamza must
+   run `VxRun.exe --diag` on his PC while Vortex is in a game world, then send
+   back diag.txt. See docs/REAL_GAME.md ("Script to run on Hamza's PC").
 2. Replace the fake `game`/`Instance` with a safe proxy over the real tree,
-   keeping the fake tree as fallback when the real tree is not found.
+   keeping the fake tree as fallback when the real tree is not found. The proxy
+   code is wired (scan() reports game_ptr; when non-zero the real tree is used)
+   but no live offsets have been validated yet, so the fake tree remains the
+   default on every run so far.
 3. Run a real Vortex test on the Windows runner using the game-runner workflow
-   to gather diag evidence (needs VORTEX_WIN_TOKEN secret).
+   to gather diag evidence. The VORTEX_WIN_TOKEN blocker is removed: Vortex.exe
+   is hosted as split release assets (vortex-bin) and downloaded with GITHUB_TOKEN.
 4. Add tests for the bridge mapping logic with a fake instance tree host.
 5. Keep all existing tests green.
 
@@ -67,9 +71,9 @@ Low for any instance pointer or field offset (not found yet).
 
 ## Exact next step
 
-Run the game-runner workflow on `main` (with VORTEX_WIN_TOKEN if available) to
-obtain a diag.txt from a live Vortex process, then refine the scanner using that
-evidence. In parallel, keep the fake tree and all tests green.
+Hamza runs `VxRun.exe --diag` on his PC while Vortex is in a game world, then
+sends back diag.txt. Until then, the fake tree remains the default and all
+existing tests stay green.
 
 ## What a new session should do first
 
