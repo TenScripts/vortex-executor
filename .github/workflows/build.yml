@@ -3,23 +3,53 @@ name: Build and test Windows executor
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
-env:
-  VORTEX_EXE: ${{ github.workspace }}\vortex-test\Vortex.exe
+permissions:
+  contents: write
 
 jobs:
-  build:
+  windows:
     name: Windows x64 build and tests
     runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      VORTEX_EXE: ${{ github.workspace }}\vortex-test\Vortex.exe
+      VORTEX_WIN_TOKEN: ${{ secrets.VORTEX_WIN_TOKEN }}
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Install build tools
-        uses: microsoft/setup-msbuild@v2
+      - name: Check out executor source
+        uses: actions/checkout@v4
+
+      - name: Clone Luau 0.665
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'luau-0.665'
+          if (-not (Test-Path $dir)) {
+            git clone --depth 1 --branch 0.665 https://github.com/luau-lang/luau.git $dir
+          }
+          "VX_LUAU_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Configure
-        run: cmake -S . -B build -A x64 -DCMAKE_BUILD_TYPE=Release
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DVX_LUAU_DIR="$env:VX_LUAU_DIR"
+
       - name: Build DLL, injector, GUI and test hosts
-        run: cmake --build build --config Release
+        shell: pwsh
+        run: cmake --build build --parallel
+
+      - name: Show built files
+        shell: pwsh
+        run: Get-ChildItem build\bin | Select-Object Name, Length | Format-Table -AutoSize
+
       - name: Run engine host tests (same engine code as VxDll)
         shell: pwsh
         run: |
@@ -27,34 +57,36 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "vx_engine_test failed with exit code $LASTEXITCODE" }
           & .\build\bin\vx_bridge_chain_test.exe
           if ($LASTEXITCODE -ne 0) { throw "vx_bridge_chain_test failed with exit code $LASTEXITCODE" }
+
       - name: Run manual-map and IPC tests through VxDll.dll
         shell: pwsh
         run: |
           & .\tests\ipc_test.ps1 -BinDir (Join-Path $PWD 'build\bin')
           if ($LASTEXITCODE -ne 0) { throw "ipc_test failed with exit code $LASTEXITCODE" }
+
       - name: Optional real Vortex end-to-end test
-        if: ${{ secrets.VORTEX_WIN_TOKEN != '' }}
         shell: pwsh
-        env:
-          VORTEX_WIN_TOKEN: ${{ secrets.VORTEX_WIN_TOKEN }}
         run: |
-          Write-Host "VORTEX_WIN_TOKEN present; attempting to fetch Vortex.exe..."
-          New-Item -ItemType Directory -Force -Path .\vortex-test | Out-Null
-          try {
-            $headers = @{ Authorization = "token $env:VORTEX_WIN_TOKEN" }
-            $meta = Invoke-RestMethod -Uri 'https://api.github.com/repos/TenScripts/vortex-win/releases/assets/954769872' -Headers $headers
+          if ([string]::IsNullOrWhiteSpace($env:VORTEX_WIN_TOKEN)) {
+            Write-Host "SKIPPED: Vortex.exe is in the separate private repo TenScripts/vortex-win."
+            Write-Host "The default GITHUB_TOKEN of this workflow can read only TenScripts/vortex-executor,"
             Write-Host "so it cannot download the Vortex release asset. Add a fine-grained token with"
-            Write-Host "'contents:read' on TenScripts/vortex-win, or host Vortex.exe as a release asset"
-            Write-Host "in this repo under the 'vortex-bin' tag (see docs/REAL_GAME.md)."
-          } catch {
-            Write-Host "Vortex fetch skipped: $_"
+            Write-Host "read access to TenScripts/vortex-win as the repository secret VORTEX_WIN_TOKEN"
+            Write-Host "to enable this step."
+            exit 0
           }
-          if (Test-Path $env:VORTEX_EXE) {
-            & .\tests\vortex_test.ps1 -BinDir (Join-Path $PWD 'build\bin') -VortexExe $env:VORTEX_EXE
-            if ($LASTEXITCODE -ne 0) { throw "vortex_test failed with exit code $LASTEXITCODE" }
-          } else {
-            Write-Host "Vortex.exe not present; skipping real-game end-to-end test."
+          New-Item -ItemType Directory -Force -Path .\vortex-test | Out-Null
+          $headers = @{ Authorization = "Bearer $env:VORTEX_WIN_TOKEN"; Accept = 'application/octet-stream' }
+          Invoke-WebRequest -Uri 'https://api.github.com/repos/TenScripts/vortex-win/releases/assets/954769872' `
+            -Headers $headers -OutFile $env:VORTEX_EXE
+          $hash = (Get-FileHash $env:VORTEX_EXE -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Vortex.exe sha256=$hash size=$((Get-Item $env:VORTEX_EXE).Length)"
+          if ($hash -ne 'e36e4da70963e03edee1caf4e5a478231f253a41062f5f7551240daa8165a932') {
+            throw "Vortex.exe SHA-256 mismatch"
           }
+          & .\tests\vortex_test.ps1 -BinDir (Join-Path $PWD 'build\bin') -VortexExe $env:VORTEX_EXE
+          if ($LASTEXITCODE -ne 0) { throw "vortex_test failed with exit code $LASTEXITCODE" }
+
       - name: Package Windows build
         shell: pwsh
         run: |
@@ -72,6 +104,7 @@ jobs:
           $lines += "$zipHash  VortexExecutor-win64.zip"
           $lines | Set-Content -Path dist\SHA256SUMS.txt -Encoding ascii
           Get-Content dist\SHA256SUMS.txt
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
@@ -86,6 +119,7 @@ jobs:
             build/bin/vx_engine_test.exe
             build/bin/vx_bridge_chain_test.exe
           if-no-files-found: error
+
       - name: Publish prerelease build
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         shell: pwsh
