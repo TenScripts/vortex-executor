@@ -22,8 +22,8 @@ namespace vxb {
 namespace {
 
 // Static data for Vortex 0.12.0, RVAs from the image base.
-const uintptr_t kClusterRva     = 0x59c2000;  // instance-name strings
-const size_t    kClusterSize    = 0x600;
+const uintptr_t kClusterRva     = 0x59c3f18;  // instance-name string pool (RVA, layout research)
+const size_t    kClusterSize    = 0x7b6;      // 0x59c46ce - 0x59c3f18
 const uintptr_t kGuardStrRva    = 0x7a128c0;  // "instance access requires an active engine entry"
 const uintptr_t kLuaNewstateRva = 0x5322f90;
 const uintptr_t kLuaResumeRva   = 0x5326330;
@@ -36,7 +36,7 @@ const size_t    kGlobalStateSize = 0x6f8;
 // Layout 2 is the older form with a `next` pointer first: every field +8.
 const size_t kHdrBytes = 0x88;
 const int kThreadTag = 9;  // LUA_TTHREAD
-const size_t kBudgetMs = 60000;
+const size_t kBudgetMs = 45000;
 const size_t kChunk = 64 * 1024;
 const size_t kMaxEvidence = 48000;
 
@@ -611,6 +611,474 @@ pass2_done:
     return r;
 }
 
+// ---------------------------------------------------------------------------
+// Lua state dump: walks the live registry, globals and string table.
+// Luau fork in Vortex 0.12.0 (release 751 base):
+//   lua_State: tt+0x00 status+0x03 top+0x08 base+0x10 global+0x18 ci+0x20
+//              stack_last+0x28 stack+0x30 end_ci+0x38 base_ci+0x40
+//              stacksize+0x48 nCcalls+0x50 gt+0x58
+//   global_State (0x201c0): stringtable strt {hash+0, nuse+8, size+0xc} at +0,
+//              frealloc +0x18, mainthread +0x308, registry TValue +0x620
+//              (mainthread+0x308 is the self reference seen at 0x308)
+//   UpVal: v+0x00 ttype+0x10
+//   LuaTable: tt+0 marked+1 memcat+2 sizearray+8 array+0x10 node+0x20
+//   TValue: value+0, tt int at +0xc (NIL 0, BOOL 1, NUM 3, VEC 4, STR 5, TAB 6,
+//           FUNC 7, UDATA 8, THREAD 9, BUFFER 10, CLASS 11, OBJECT 12)
+//   TString: tt+0, marked+1, memcat+2, atom+4, next+8, hash+0x10, len+0x14,
+//            data+0x18
+// ---------------------------------------------------------------------------
+
+bool read_u64(uintptr_t addr, uint64_t* out) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, sizeof(*out));
+}
+
+bool read_u32(uintptr_t addr, uint32_t* out) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, sizeof(*out));
+}
+
+bool read_bytes(uintptr_t addr, void* out, size_t n) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, n);
+}
+
+// Reads a Lua TString.  Paired with the TValue type tag, the header is trusted:
+// tt==5, len < 0x10000, data printable ASCII.  Returns false on any doubt.
+bool read_tstring(uintptr_t ts, std::string* out, size_t max_len = 256) {
+    out->clear();
+    if (!ts) return false;
+    unsigned char hdr[0x18];
+    if (!read_bytes(ts, hdr, sizeof(hdr))) return false;
+    if (hdr[0] != 5) return false;  // LUA_TSTRING
+    if (hdr[1] > 16) return false;  // marked
+    uint32_t len = 0;
+    std::memcpy(&len, hdr + 0x14, 4);
+    if (len == 0 || len > max_len) return false;
+    std::string s(len, '\0');
+    if (!read_bytes(ts + 0x18, &s[0], len)) return false;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x20 || c > 0x7e) return false;
+    }
+    *out = s;
+    return true;
+}
+
+bool looks_like_table(uintptr_t t) {
+    if (!t || (t & 7)) return false;
+    unsigned char hdr[0x28];
+    if (!read_bytes(t, hdr, sizeof(hdr))) return false;
+    if (hdr[0] != 6) return false;  // LUA_TTABLE
+    if (hdr[1] > 16) return false;  // marked
+    if (hdr[2] > 16) return false;  // memcat
+    uint8_t lsizenode = hdr[6];
+    int32_t sizearray = 0;
+    std::memcpy(&sizearray, hdr + 8, 4);
+    if (lsizenode > 28 || sizearray < 0 || sizearray > (1 << 24)) return false;
+    uintptr_t array = 0, node = 0, mt = 0;
+    std::memcpy(&mt, hdr + 0x10, 8);
+    std::memcpy(&array, hdr + 0x18, 8);
+    std::memcpy(&node, hdr + 0x20, 8);
+    (void)mt;
+    if (sizearray > 0 && !array) return false;
+    if (lsizenode > 0 && !node) return false;
+    return true;
+}
+
+struct TVal {
+    int tt = -1;          // -1 unreadable
+    uintptr_t gc = 0;     // value.gc for GC types
+    double num = 0.0;
+    bool b = false;
+    uintptr_t vecptr = 0;
+};
+
+bool read_tval(uintptr_t addr, TVal* v) {
+    if (!addr) return false;
+    unsigned char raw[16];
+    if (!read_bytes(addr, raw, sizeof(raw))) return false;
+    int32_t tt = -1;
+    std::memcpy(&tt, raw + 0xc, 4);
+    if (tt < 0 || tt > 12) return false;
+    v->tt = tt;
+    std::memcpy(&v->gc, raw, 8);
+    std::memcpy(&v->num, raw, 8);
+    v->b = (raw[0] != 0);
+    v->vecptr = 0;
+    return true;
+}
+
+const char* tval_type_name(int tt) {
+    switch (tt) {
+        case 0: return "nil";
+        case 1: return "bool";
+        case 2: return "light";
+        case 3: return "number";
+        case 4: return "vector";
+        case 5: return "string";
+        case 6: return "table";
+        case 7: return "function";
+        case 8: return "userdata";
+        case 9: return "thread";
+        case 10: return "buffer";
+        case 11: return "class";
+        case 12: return "object";
+        default: return "unknown";
+    }
+}
+
+std::string sanitize(const std::string& s, size_t max_len = 40) {
+    std::string o;
+    for (size_t i = 0; i < s.size() && i < max_len; ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        o += (c >= 0x20 && c <= 0x7e) ? static_cast<char>(c) : '?';
+    }
+    return o;
+}
+
+// Value description used in dump lines: type plus a short readable preview.
+struct ValInfo {
+    int tt = -1;
+    std::string text;  // string content, or number, or address
+    uintptr_t gc = 0;
+};
+
+ValInfo describe_tval(const TVal& v) {
+    ValInfo o;
+    o.tt = v.tt;
+    o.gc = v.gc;
+    char b[64];
+    switch (v.tt) {
+        case 0: o.text = "nil"; break;
+        case 1: o.text = v.b ? "true" : "false"; break;
+        case 2: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 3: {
+            std::snprintf(b, sizeof(b), "%.6g", v.num);
+            o.text = b;
+            break;
+        }
+        case 4: o.text = "vector"; break;
+        case 5: {
+            std::string s;
+            if (read_tstring(v.gc, &s)) o.text = "\"" + sanitize(s) + "\"";
+            else o.text = "(bad string)";
+            break;
+        }
+        case 6: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 7: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 8: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 9: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        default: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+    }
+    return o;
+}
+
+struct DumpCtx {
+    uintptr_t mb = 0;
+    size_t msz = 0;
+    std::string* e = nullptr;
+    size_t max_evidence = 0;
+    size_t tables_seen = 0, tables_with_mt = 0, strings_seen = 0;
+    size_t runtime_name_hits = 0;
+    std::vector<uintptr_t> seen_tables;  // bounded
+    const char* const* names = nullptr;
+    int name_count = 0;
+};
+
+// Returns true when the string is one of the runtime names we look for.
+const char* match_runtime_name(const std::string& s) {
+    static const char* const kNames[] = {
+        "DataModel", "Players", "Workspace", "Humanoid", "Character", "WalkSpeed",
+        "LocalPlayer", "Part", "Model", "Folder", "Camera", "BasePart", "Player",
+        "Backpack", "Tool", "Sound", "Lighting", "Teams", "ReplicatedStorage",
+        "StarterGui", "StarterPack", "StarterPlayer", "Debris", "RunService",
+        "UserInputService", "TweenService", "HttpService", "GuiService", "ScreenGui",
+        "Name", "ClassName", "Parent", "Children", "Attributes", "HumanoidRootPart",
+        "Workspace", "Head", "Torso", "LeftLeg", "RightLeg", "LeftArm", "RightArm",
+        "Health", "MaxHealth", "JumpPower", "HipHeight", "WalkSpeed", "PlayerGui",
+        "Camera", "CurrentCamera", "PrimaryPart", "GetService", "GetChildren",
+        "FindFirstChild", "WaitForChild", "IsA", nullptr
+    };
+    for (int i = 0; kNames[i]; ++i) if (s == kNames[i]) return kNames[i];
+    return nullptr;
+}
+
+void dump_add(DumpCtx& c, const std::string& line) {
+    if (!c.e) return;
+    if (c.e->size() + line.size() > c.max_evidence) return;
+    *c.e += line;
+}
+
+void dump_table(DumpCtx& c, uintptr_t t, int depth, const std::string& label) {
+    if (!t || !looks_like_table(t)) return;
+    for (uintptr_t seen : c.seen_tables) if (seen == t) return;
+    if (c.seen_tables.size() >= 256) return;
+    c.seen_tables.push_back(t);
+    ++c.tables_seen;
+
+    unsigned char hdr[0x28];
+    if (!read_bytes(t, hdr, sizeof(hdr))) return;
+    uint8_t lsizenode = hdr[6];
+    int32_t sizearray = 0;
+    std::memcpy(&sizearray, hdr + 8, 4);
+    uintptr_t mt = 0, array = 0, node = 0;
+    std::memcpy(&mt, hdr + 0x10, 8);
+    std::memcpy(&array, hdr + 0x18, 8);
+    std::memcpy(&node, hdr + 0x20, 8);
+
+    char b[160];
+    if (mt) {
+        ++c.tables_with_mt;
+        std::string mtname;
+        if (looks_like_table(mt)) {
+            // Look for a "__type" or "__name" key inside the metatable.
+            unsigned char mhdr[0x28];
+            if (read_bytes(mt, mhdr, sizeof(mhdr))) {
+                uint8_t mls = mhdr[6];
+                uintptr_t mnode = 0;
+                std::memcpy(&mnode, mhdr + 0x20, 8);
+                size_t mnodes = (size_t)1 << mls;
+                for (size_t i = 0; i < mnodes && i < 64 && !mtname.size(); ++i) {
+                    TVal k, v;
+                    if (!read_tval(mnode + i * 32, &k) || k.tt != 5) continue;
+                    std::string ks;
+                    if (!read_tstring(k.gc, &ks)) continue;
+                    if ((ks == "__type" || ks == "__name" || ks == "Name") && read_tval(mnode + i * 32 + 16, &v) && v.tt == 5) {
+                        read_tstring(v.gc, &mtname);
+                    }
+                }
+            }
+        }
+        std::snprintf(b, sizeof(b), "%s mt=%s%s%s\n", label.c_str(), hex_ptr(reinterpret_cast<void*>(mt)).c_str(),
+                      mtname.empty() ? "" : " mtname=", mtname.c_str());
+        dump_add(c, b);
+    } else {
+        std::snprintf(b, sizeof(b), "%s (no mt) array=%d lsizenode=%u\n", label.c_str(), sizearray, lsizenode);
+        dump_add(c, b);
+    }
+
+    // Limit the walk by depth and by evidence size.
+    if (depth > 2) return;
+    if (c.e && c.e->size() > c.max_evidence - 1024) return;
+
+    size_t printed = 0;
+    if (array && sizearray > 0) {
+        int lim = sizearray < 8 ? sizearray : 8;
+        for (int i = 0; i < lim; ++i) {
+            TVal v;
+            if (!read_tval(array + (size_t)i * 16, &v)) continue;
+            ValInfo vi = describe_tval(v);
+            std::snprintf(b, sizeof(b), "%s  [%d] %s %s\n", label.c_str(), i + 1, tval_type_name(vi.tt), vi.text.c_str());
+            dump_add(c, b);
+            if (vi.tt == 6 && vi.gc && depth < 2) dump_table(c, vi.gc, depth + 1, label + "  ");
+        }
+        ++printed;
+    }
+    if (node && lsizenode > 0) {
+        size_t nodes = (size_t)1 << lsizenode;
+        size_t lim = nodes < 16 ? nodes : 16;
+        for (size_t i = 0; i < lim; ++i) {
+            unsigned char raw[32];
+            if (!read_bytes(node + i * 32, raw, sizeof(raw))) continue;
+            TVal v, k;
+            if (!read_tval(node + i * 32, &v)) continue;
+            if (!read_tval(node + i * 32 + 16, &k)) continue;
+            if (k.tt == -1) continue;
+            ValInfo vi = describe_tval(v);
+            ValInfo ki = describe_tval(k);
+            // Only print non-nil keys, or values that look interesting.
+            std::snprintf(b, sizeof(b), "%s  [%s] %s %s\n", label.c_str(), ki.text.c_str(),
+                          tval_type_name(vi.tt), vi.text.c_str());
+            dump_add(c, b);
+            if (vi.tt == 6 && vi.gc && depth < 2) dump_table(c, vi.gc, depth + 1, label + "  ");
+        }
+        ++printed;
+    }
+    (void)printed;
+}
+
+std::string dump_lua() {
+    std::string e;
+    const size_t kMax = 44000;
+    HMODULE mod = GetModuleHandleW(nullptr);
+    const uintptr_t mb = reinterpret_cast<uintptr_t>(mod);
+    const size_t msz = module_size(mod);
+    DumpCtx c;
+    c.mb = mb;
+    c.msz = msz;
+    c.e = &e;
+    c.max_evidence = kMax;
+
+    char b[256];
+    std::snprintf(b, sizeof(b), "lua_dump=v1 module_base=0x%llx\n", (unsigned long long)mb);
+    dump_add(c, b);
+
+    ScanResult sr = scan();
+    uintptr_t L = reinterpret_cast<uintptr_t>(sr.lua_state_candidate);
+    std::snprintf(b, sizeof(b), "lua_state=%s confidence=%d\n", hex_ptr(sr.lua_state_candidate).c_str(), sr.lua_state_confidence);
+    dump_add(c, b);
+    if (!L) {
+        e += "lua_state_missing\n";
+        return e;
+    }
+
+    unsigned char hdr[kHdrBytes];
+    if (!read_bytes(L, hdr, sizeof(hdr))) {
+        e += "lua_state_unreadable\n";
+        return e;
+    }
+    uint64_t g = 0, top = 0, base_ptr = 0, gt = 0, ci = 0;
+    std::memcpy(&top, hdr + 0x08, 8);
+    std::memcpy(&base_ptr, hdr + 0x10, 8);
+    std::memcpy(&g, hdr + 0x18, 8);
+    std::memcpy(&ci, hdr + 0x20, 8);
+    std::memcpy(&gt, hdr + 0x58, 8);
+    std::snprintf(b, sizeof(b), "lua_state_fields tt=0x%x status=0x%x top=0x%llx base=0x%llx global=0x%llx ci=0x%llx gt=0x%llx\n",
+                  hdr[0], hdr[3], (unsigned long long)top, (unsigned long long)base_ptr,
+                  (unsigned long long)g, (unsigned long long)ci, (unsigned long long)gt);
+    dump_add(c, b);
+
+    // ---- global_State: registry, mainthread, string table ----
+    if (g) {
+        uint64_t strt_hash = 0, mainthread = 0;
+        uint32_t nuse = 0;
+        int32_t ssize = 0;
+        read_u64(g + 0x00, &strt_hash);
+        read_u32(g + 0x08, &nuse);
+        read_u32(g + 0x0c, reinterpret_cast<uint32_t*>(&ssize));
+        read_u64(g + 0x308, &mainthread);
+        std::snprintf(b, sizeof(b), "global strt_hash=0x%llx nuse=%u size=%d mainthread@0x308=0x%llx (L=%d)\n",
+                      (unsigned long long)strt_hash, nuse, ssize, (unsigned long long)mainthread,
+                      mainthread == static_cast<uint64_t>(L) ? 1 : 0);
+        dump_add(c, b);
+
+        std::vector<std::pair<size_t, uintptr_t>> reg_cands;
+        // Registry TValue at g+0x620 (verified, layout research).
+        {
+            TVal v;
+            if (read_tval(g + 0x620, &v) && v.tt == 6 && v.gc && looks_like_table(v.gc)) {
+                reg_cands.push_back({ 0x620, v.gc });
+            }
+        }
+        // Also scan the first part of global_State in case Vortex moved it.
+        for (size_t off = 0; off + 16 <= 0x2000; off += 8) {
+            TVal v;
+            if (!read_tval(g + off, &v)) continue;
+            if (v.tt != 6) continue;
+            if (!v.gc || !looks_like_table(v.gc)) continue;
+            bool dup = false;
+            for (auto& rc : reg_cands) if (rc.second == v.gc) { dup = true; break; }
+            if (dup) continue;
+            reg_cands.push_back({ off, v.gc });
+        }
+        std::snprintf(b, sizeof(b), "registry_table_candidates=%llu\n", (unsigned long long)reg_cands.size());
+        dump_add(c, b);
+        for (size_t i = 0; i < reg_cands.size() && i < 6; ++i) {
+            std::snprintf(b, sizeof(b), "  reg_cand off=0x%llx table=0x%llx\n",
+                          (unsigned long long)reg_cands[i].first, (unsigned long long)reg_cands[i].second);
+            dump_add(c, b);
+        }
+        // Dump the largest candidate table (most entries) as the registry.
+        uintptr_t reg = 0;
+        size_t best_nodes = 0;
+        for (auto& rc : reg_cands) {
+            unsigned char th[0x28];
+            if (!read_bytes(rc.second, th, sizeof(th))) continue;
+            uint8_t ls = th[6];
+            size_t nodes = (size_t)1 << ls;
+            if (nodes > best_nodes) { best_nodes = nodes; reg = rc.second; }
+        }
+        if (reg && looks_like_table(reg)) {
+            std::snprintf(b, sizeof(b), "registry_table=%s nodes=%llu\n", hex_ptr(reinterpret_cast<void*>(reg)).c_str(),
+                          (unsigned long long)best_nodes);
+            dump_add(c, b);
+            dump_table(c, reg, 0, "  reg");
+        }
+
+        // Globals table.
+        if (gt && looks_like_table(gt)) {
+            std::snprintf(b, sizeof(b), "globals_table=%s\n", hex_ptr(reinterpret_cast<void*>(gt)).c_str());
+            dump_add(c, b);
+            dump_table(c, gt, 0, "  gt");
+        } else {
+            dump_add(c, "globals_table unreadable\n");
+        }
+
+        // String table: strt.hash is TString**, size buckets, TString* chains via next.
+        if (strt_hash && ssize > 0 && ssize <= (1 << 22)) {
+            std::snprintf(b, sizeof(b), "string_table buckets=%d nuse=%u\n", ssize, nuse);
+            dump_add(c, b);
+            size_t scanned = 0, listed = 0, hits = 0;
+            for (int bi = 0; bi < ssize; ++bi) {
+                uintptr_t head = 0;
+                if (!read_u64(strt_hash + (size_t)bi * 8, &head)) continue;
+                uintptr_t ts = head;
+                int guard = 0;
+                while (ts && guard++ < 64) {
+                    ++scanned;
+                    std::string s;
+                    if (!read_tstring(ts, &s)) break;
+                    if (const char* nm = match_runtime_name(s)) {
+                        ++hits;
+                        if (listed < 120) {
+                            std::snprintf(b, sizeof(b), "  str_hit=%s addr=0x%llx text=\"%s\"\n",
+                                          nm, (unsigned long long)ts, sanitize(s).c_str());
+                            dump_add(c, b);
+                            ++listed;
+                        }
+                    }
+                    uint64_t next = 0;
+                    if (!read_u64(ts + 0x08, &next)) break;
+                    ts = static_cast<uintptr_t>(next);
+                }
+            }
+            std::snprintf(b, sizeof(b), "string_table_scanned=%llu runtime_name_hits=%llu listed=%llu\n",
+                          (unsigned long long)scanned, (unsigned long long)hits, (unsigned long long)listed);
+            dump_add(c, b);
+            c.runtime_name_hits = hits;
+        } else {
+            dump_add(c, "string_table unavailable\n");
+        }
+    } else {
+        dump_add(c, "global_state missing\n");
+    }
+
+    // ---- guard function disassembly around the xref RVA 0x2321634 ----
+    {
+        const uintptr_t xref_rva = 0x2321634;
+        const uintptr_t func_rva = 0x2321420;
+        const size_t func_size = 0x67c;
+        uintptr_t xref = mb + xref_rva;
+        unsigned char code[24];
+        std::snprintf(b, sizeof(b), "guard_func rva=0x%llx size=0x%llx xref_rva=0x%llx xref_addr=0x%llx guard_str=0x%llx\n",
+                      (unsigned long long)func_rva, (unsigned long long)func_size,
+                      (unsigned long long)xref_rva, (unsigned long long)xref, (unsigned long long)(mb + kGuardStrRva));
+        dump_add(c, b);
+        if (read_bytes(xref, code, sizeof(code))) {
+            std::string hex;
+            for (size_t i = 0; i < sizeof(code); ++i) {
+                std::snprintf(b, sizeof(b), "%02x ", code[i]);
+                hex += b;
+            }
+            dump_add(c, "guard_xref_bytes=" + hex + "\n");
+        }
+        // Entry of the Display::fmt function around the xref.
+        unsigned char entry[48];
+        if (read_bytes(mb + func_rva, entry, sizeof(entry))) {
+            std::string hex;
+            for (size_t i = 0; i < sizeof(entry); ++i) {
+                std::snprintf(b, sizeof(b), "%02x ", entry[i]);
+                hex += b;
+            }
+            dump_add(c, "guard_func_entry_bytes=" + hex + "\n");
+        }
+    }
+
+    std::snprintf(b, sizeof(b), "tables_seen=%llu tables_with_mt=%llu runtime_name_hits=%llu bytes=%llu\n",
+                  (unsigned long long)c.tables_seen, (unsigned long long)c.tables_with_mt,
+                  (unsigned long long)c.runtime_name_hits, (unsigned long long)e.size());
+    dump_add(c, b);
+    return e;
+}
+
 std::string format_diag(const ScanResult& r, unsigned long pid) {
     std::string s;
     char buf[256];
@@ -642,6 +1110,13 @@ void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid)
 
 bool consume_diag_trigger(const std::wstring& dir) {
     std::wstring p = vxipc::path_in_dir(dir, L"diag.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
+}
+
+bool consume_dump_lua_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"dump_lua.trigger");
     if (!vxipc::file_exists(p)) return false;
     vxipc::delete_file(p);
     return true;
