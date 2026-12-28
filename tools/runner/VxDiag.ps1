@@ -57,7 +57,7 @@ if (-not $found) {
 
 # 4. Copy every evidence file next to this script.
 $copied = @()
-foreach ($f in @('diag.txt', 'diag.progress', 'status.txt', 'real_tree.txt', 'scan.started', 'scan.done', 'diag.written', 'dump_lua.txt')) {
+foreach ($f in @('diag.txt', 'diag.progress', 'status.txt', 'real_tree.txt', 'scan.started', 'scan.done', 'diag.written', 'dump_lua.txt', 'dump_hook.txt')) {
   $src = Join-Path $tmp $f
   if (Test-Path $src) { Copy-Item $src (Join-Path $h $f) -Force; $copied += $f }
 }
@@ -90,6 +90,27 @@ if (Test-Path (Join-Path $tmp 'dump_lua.txt')) { Copy-Item (Join-Path $tmp 'dump
 if (Test-Path $dumpOut) { Copy-Item $dumpOut (Join-Path $h 'dump_lua_run.txt') -Force }
 if (-not $rx2.HasExited) { Stop-Process -Id $rx2.Id -Force -ea 0 }
 Write-Host "dump_lua.txt found=$found2"
+
+# 4b2. Enable the instance-access hook (opt-in) before dumping.
+$enableTrigger = Join-Path $tmp 'hook.enable'
+New-Item -ItemType File -Path $enableTrigger -Force | Out-Null
+Start-Sleep -Seconds 2
+
+# 4c. Trigger an on-demand instance-access hook dump and poll for it.
+$hookOut = Join-Path $h 'dump_hook_run.txt'
+Remove-Item $hookOut -Force -ea 0
+$rx3 = Start-Process -FilePath "$h\VxRun.exe" -ArgumentList @('--pid', $p, '--dump-hook') `
+    -RedirectStandardOutput $hookOut -RedirectStandardError "$h\dump_hook_run.err" -PassThru -NoNewWindow
+$startAt3 = Get-Date
+$deadline3 = $startAt3.AddSeconds(120)
+$found3 = $false
+while ((Get-Date) -lt $deadline3) {
+  if (Test-Path (Join-Path $tmp 'dump_hook.txt')) { $found3 = $true; break }
+  Start-Sleep -Seconds 1
+}
+if (Test-Path (Join-Path $tmp 'dump_hook.txt')) { Copy-Item (Join-Path $tmp 'dump_hook.txt') (Join-Path $h 'dump_hook.txt') -Force }
+if (-not $rx3.HasExited) { Stop-Process -Id $rx3.Id -Force -ea 0 }
+Write-Host "dump_hook.txt found=$found3"
 
 # 5. Copy the Vortex log too; it helps with attach problems.
 $lg = Join-Path $env:LOCALAPPDATA 'Vortex\logs\vortex.log'

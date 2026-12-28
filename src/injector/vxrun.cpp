@@ -34,6 +34,9 @@ void usage() {
     std::cout << "Usage: VxRun.exe --pid N (--script \"luau source\" | --file path) [--timeout seconds]\n";
     std::cout << "       VxRun.exe --pid N --diag\n";
     std::cout << "       VxRun.exe --pid N --dump-lua\n";
+    std::cout << "       VxRun.exe --pid N --enable-hook\n";
+    std::cout << "       VxRun.exe --pid N --disable-hook\n";
+    std::cout << "       VxRun.exe --pid N --dump-hook\n";
     std::cout << "       VxRun.exe --apply-diag path\n";
 }
 
@@ -54,6 +57,9 @@ int wmain(int argc, wchar_t** argv) {
     unsigned timeout_seconds = 25;
     bool diag = false;
     bool dump_lua = false;
+    bool enable_hook = false;
+    bool disable_hook = false;
+    bool dump_hook = false;
     std::wstring apply_diag;
 
     for (int i = 1; i < argc; ++i) {
@@ -82,6 +88,12 @@ int wmain(int argc, wchar_t** argv) {
             diag = true;
         } else if (arg == L"--dump-lua") {
             dump_lua = true;
+        } else if (arg == L"--enable-hook") {
+            enable_hook = true;
+        } else if (arg == L"--disable-hook") {
+            disable_hook = true;
+        } else if (arg == L"--dump-hook") {
+            dump_hook = true;
         } else if (arg == L"--apply-diag") {
             if (!next(&apply_diag)) { usage(); return 5; }
         } else if (arg == L"--timeout") {
@@ -129,7 +141,7 @@ int wmain(int argc, wchar_t** argv) {
         usage();
         return 5;
     }
-    if (!diag && !dump_lua && script_w.empty() && file.empty()) {
+    if (!diag && !dump_lua && !enable_hook && !disable_hook && !dump_hook && script_w.empty() && file.empty()) {
         usage();
         return 5;
     }
@@ -213,6 +225,57 @@ int wmain(int argc, wchar_t** argv) {
             }
             Sleep(100);
         }
+    }
+
+    if (enable_hook || disable_hook) {
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        if (enable_hook) {
+            vxipc::delete_file(vxipc::path_in_dir(dir, L"hook.disable"));
+            if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook.enable"), std::to_string(GetTickCount64()))) {
+                std::cerr << "ERROR: cannot write hook.enable\n"; return 5;
+            }
+        } else {
+            vxipc::delete_file(vxipc::path_in_dir(dir, L"hook.enable"));
+            if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook.disable"), std::to_string(GetTickCount64()))) {
+                std::cerr << "ERROR: cannot write hook.disable\n"; return 5;
+            }
+        }
+        // Wait briefly for worker to apply.
+        Sleep(500);
+        std::cout << (enable_hook ? "hook enable requested\n" : "hook disable requested\n");
+        return 0;
+    }
+
+    if (dump_hook) {
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        // Delete any stale dump first.
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"dump_hook.txt"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_hook.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write dump_hook trigger\n";
+            return 5;
+        }
+        // Wait for the DLL to write dump_hook.txt (up to 120 s).
+        std::string text;
+        bool got = false;
+        for (int w = 0; w < 1200; ++w) {
+            Sleep(100);
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"dump_hook.txt"))) {
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"dump_hook.txt"), &text, 1024 * 1024)) {
+                    got = true;
+                    break;
+                }
+            }
+        }
+        if (!got) {
+            std::cerr << "ERROR: timed out after 120 s waiting for dump_hook.txt\n";
+            return 5;
+        }
+        std::cout << text;
+        return 0;
     }
 
     vxipc::Status st = vxipc::read_status(pid);

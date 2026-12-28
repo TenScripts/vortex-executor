@@ -22,9 +22,6 @@ public static class RunnerInput {
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
     [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-  public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
     public static void Click(int x, int y) {
         SetCursorPos(x, y);
@@ -33,12 +30,9 @@ public static class RunnerInput {
         Thread.Sleep(100);
         mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
     }
-    public static void Wheel(int x, int y, int delta) {
-    SetCursorPos(x, y);
-    Thread.Sleep(100);
-    mouse_event(0x0800, 0, 0, (uint)delta, UIntPtr.Zero);
-  }
-  public static void Key(byte vk) {
+    public static void Key(byte vk) {
+        keybd_event(vk, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(100);
         keybd_event(vk, 0, 2, UIntPtr.Zero);
     }
 }
@@ -109,7 +103,6 @@ $record = [ordered]@{
     window_seen       = $false
     menu_ready        = $false
     after_card_shot   = $false
-    after_scroll_shot = $false
     after_escape_shot = $false
     after_signin_shot = $false
     alive_at_end      = $false
@@ -153,18 +146,6 @@ try {
     $record.after_card_shot = Save-Shot -Name '02-after-card-click.png'
     Log "screenshot after card click: $($record.after_card_shot)"
 
-    $rect = New-Object RunnerInput+RECT
-    [RunnerInput]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null
-    $cx = [int](($rect.Left + $rect.Right) / 2)
-    $cy = [int](($rect.Top + $rect.Bottom) / 2)
-    for ($i = 0; $i -lt 4; $i++) {
-        Log "action: mouse wheel down step $($i+1)"
-        [RunnerInput]::Wheel($cx, $cy, -480)
-        Start-Sleep -Milliseconds 500
-    }
-    $record.after_scroll_shot = Save-Shot -Name '02b-after-scroll.png'
-    Log "screenshot after scroll: $($record.after_scroll_shot)"
-
     Log 'action: press Escape'
     [RunnerInput]::Key(0x1B)
     Start-Sleep -Seconds 3
@@ -172,12 +153,8 @@ try {
     $record.after_escape_shot = Save-Shot -Name '03-after-escape.png'
     Log "screenshot after escape: $($record.after_escape_shot)"
 
-    $rect = New-Object RunnerInput+RECT
-    [RunnerInput]::GetWindowRect($process.MainWindowHandle, [ref]$rect) | Out-Null
-    $signInX = $rect.Right - 72
-    $signInY = $rect.Top + 73
-    Log "action: click Sign in at ($signInX,$signInY) (window-relative)"
-    [RunnerInput]::Click($signInX, $signInY)
+    Log 'action: click Sign in at (950,68)'
+    [RunnerInput]::Click(950, 68)
     Start-Sleep -Seconds 5
     Show-State 'after-signin-click'
     $record.after_signin_shot = Save-Shot -Name '04-after-signin-click.png'

@@ -117,20 +117,96 @@ DWORD WINAPI worker_thread(LPVOID) {
 
     unsigned long long runs = 0;
     unsigned long long last_seq = 0;
-    bool last_ok = false;
-    double last_ms = 0;
     unsigned long long timeout_count = 0;
+    bool last_ok = true;
+    double last_ms = 0.0;
     std::string last_error;
 
-    while (true) {
-        Sleep(25);
-        runs++;
+    // Mark ready FIRST so the injector sees a heartbeat even if the
+    // diagnostic scan takes a while.  Scan runs afterwards (bounded).
+    write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+    unsigned long long last_status_tick = GetTickCount64();
 
-        // On-demand diag: VxRun.exe --diag writes diag.trigger;
-        // we scan and write diag.txt.
+    // Run one diagnostic scan at startup. The scan uses safe probes only.
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.started"), "1");
+    {
+        vxb::ScanResult sr = vxb::scan();
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.done"), "1");
+        vxb::write_diag(dir, sr, GetCurrentProcessId());
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.written"), "1");
+    }
+
+    // Offset bootstrap: read diag.txt next to VxDll.dll if present.
+    {
+        wchar_t modpath[MAX_PATH]; modpath[0] = 0;
+        if (g_module && GetModuleFileNameW(g_module, modpath, MAX_PATH)) {
+            std::wstring mp = modpath;
+            size_t slash = mp.find_last_of(L"\\/");
+            std::wstring dll_dir = (slash == std::wstring::npos) ? L"." : mp.substr(0, slash);
+            std::wstring diag_w = dll_dir + L"\\diag.txt";
+            int n = WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string diag_path;
+            if (n > 0) { diag_path.resize(n - 1); WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, diag_path.data(), n, nullptr, nullptr); }
+            vxb::OffsetTable ot;
+            bool loaded = !diag_path.empty() && vxb::load_diag(diag_path, ot);
+            bool all_required = loaded && ot.game_ptr && ot.players_ptr && ot.local_player_ptr && ot.character_ptr && ot.humanoid_ptr && ot.walkspeed != 0.0;
+            std::string msg;
+            if (all_required) msg = "real tree enabled (diag.txt loaded)\n";
+            else if (loaded) msg = "fake tree kept: diag.txt missing required keys\n";
+            else msg = "fake tree kept: no diag.txt next to VxDll.dll\n";
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"real_tree.txt"), msg);
+        }
+    }
+
+    // Publish hook buffer metadata (buffer not yet capturing until enabled).
+    vxb::publish_hook_meta(dir);
+
+    const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
+    const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
+    const std::wstring out_path = vxipc::path_in_dir(dir, L"out.txt");
+
+    for (;;) {
+        std::string seq_text;
+        if (vxipc::read_file(seq_path, &seq_text, 128)) {
+            unsigned long long seq = vxipc::parse_u64(seq_text);
+            if (seq != 0 && seq != last_seq) {
+                last_seq = seq;
+                std::string script;
+                bool read_ok = vxipc::read_file(req_path, &script, 4 * 1024 * 1024);
+                vx::ExecResult result;
+                if (!read_ok) {
+                    result.ok = false;
+                    result.output = "[error] could not read request file\n";
+                    last_error = "could not read request file";
+                } else {
+                    result = engine.execute(script, "=vortex", 15000);
+                    last_error = result.ok ? "" : "script error";
+                }
+                if (result.timed_out) ++timeout_count;
+                ++runs;
+                last_ok = result.ok;
+                last_ms = result.elapsed_ms;
+                // Write status BEFORE out.txt so a client that sees the result
+                // also sees a fresh heartbeat. This avoids the recover race in
+                // tests/ipc_test.ps1 ("worker recovers after a timeout").
+                write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+                last_status_tick = GetTickCount64();
+
+                vxipc::write_file_atomic(out_path, vxipc::make_output(seq, result.ok, result.output));
+            }
+        }
+
+        unsigned long long now = GetTickCount64();
+        if (now - last_status_tick >= 400) {
+            write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+            last_status_tick = now;
+        }
+
+        // On-demand diagnostic: VxRun.exe --diag writes diag.trigger; we scan
+        // again and overwrite diag.txt.
         if (vxb::consume_diag_trigger(dir)) {
-            std::string sr = vxb::scan();
-            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.txt"), sr);
+            vxb::ScanResult sr = vxb::scan();
+            vxb::write_diag(dir, sr, GetCurrentProcessId());
         }
 
         // On-demand Lua dump: VxRun.exe --dump-lua writes dump_lua.trigger;
@@ -147,26 +223,13 @@ DWORD WINAPI worker_thread(LPVOID) {
             vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_hook.txt"), dump);
         }
 
-        // On-demand hook self-test: VxRun.exe --hook-self-test writes
-        // hook.self_test trigger; we run self-test and write result.
-        {
-            std::wstring st_path = vxibc::path_in_dir(dir, L"hook.self_test");
-            if (vxipc::file_exists(st_path)) {
-                vxipc::delete_file(st_path);
-                std::string result = vxb::run_self_test_hook();
-                vxibc::write_file_atomic(vxipc::path_in_dir(dir, L"hook.self_test.txt"), result);
-            }
-        }
-
-        // Hook toggle: VxRun.exe --enable-hook / --disable-hook.
+        // Hook toggle: VxRun --enable-hook / --disable-hook.
         {
             int ht = vxb::consume_hook_toggle(dir);
             if (ht == 1) {
                 if (!vxb::instance_hook_installed()) {
                     HMODULE mod = GetModuleHandleW(nullptr);
                     vxb::install_instance_hook(reinterpret_cast<uintptr_t>(mod));
-                    vxb::install_lua_resume_hook(reinterpret_cast<uintptr_t>(mod));
-                    vxb::install_luau_load_hook(reinterpret_cast<uintptr_t>(mod));
                 }
                 vxb::set_instance_hook_enabled(true);
                 vxb::publish_hook_meta(dir);

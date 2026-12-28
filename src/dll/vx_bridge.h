@@ -60,9 +60,6 @@ bool uninstall_instance_hook();
 bool instance_hook_installed();
 void set_instance_hook_enabled(bool on);
 bool instance_hook_enabled();
-bool install_lua_resume_hook(uintptr_t module_base);
-bool install_luau_load_hook(uintptr_t module_base);
-std::string run_self_test_hook();
 // Write the hook buffer address metadata to <dir>\hook_meta.txt so VxRun can read it.
 void publish_hook_meta(const std::wstring& dir);
 // Format the captured hook entries (counts per type code + up to 200 entries).
