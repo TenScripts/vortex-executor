@@ -1,6 +1,6 @@
 # Real game bridge - status
 
-Updated: 2026-12-28 (turn 8)
+Updated: 2026-12-28 (turn 9 - scanner build shipped)
 
 ## Goal
 
@@ -33,9 +33,12 @@ It keeps the fake tree as fallback when nothing passes.
   `VxRun.exe --diag`, writing `diag.txt`.
 - `VxDiag.cmd` (self-elevating) + `VxDiag.ps1` (worker) are the single
   double-click entry point for Hamza.
-- CI auto-publishes a prerelease on push to main. `build-119` is the last
-  known-green prerelease with `VxDiag.cmd`/`VxDiag.ps1` and `test_tree.luau`
-  in the zip.
+- CI auto-publishes a prerelease on push to main. `build-139` (run 139, commit
+  `8a68c792`) is the current green prerelease: it builds the real in-process
+  scanner (`vxb::scan()`), includes `VxDiag.cmd`/`VxDiag.ps1` and
+  `test_tree.luau` in the zip, and passed all engine + IPC tests.
+  (Earlier main was broken: mangled vx_bridge.cpp, junk test files, and a
+  workflow that failed to parse due to `secrets` in an `if:`; all fixed.)
 - `tools/runner/test_tree.luau` is now packaged into the release zip.
 
 ## What is left
