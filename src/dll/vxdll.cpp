@@ -135,6 +135,28 @@ DWORD WINAPI worker_thread(LPVOID) {
         vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.written"), "1");
     }
 
+    // Offset bootstrap: read diag.txt next to VxDll.dll if present.
+    {
+        wchar_t modpath[MAX_PATH]; modpath[0] = 0;
+        if (g_module && GetModuleFileNameW(g_module, modpath, MAX_PATH)) {
+            std::wstring mp = modpath;
+            size_t slash = mp.find_last_of(L"\\/");
+            std::wstring dll_dir = (slash == std::wstring::npos) ? L"." : mp.substr(0, slash);
+            std::wstring diag_w = dll_dir + L"\\diag.txt";
+            int n = WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string diag_path;
+            if (n > 0) { diag_path.resize(n - 1); WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, diag_path.data(), n, nullptr, nullptr); }
+            vxb::OffsetTable ot;
+            bool loaded = !diag_path.empty() && vxb::load_diag(diag_path, ot);
+            bool all_required = loaded && ot.game_ptr && ot.players_ptr && ot.local_player_ptr && ot.character_ptr && ot.humanoid_ptr && ot.walkspeed != 0.0;
+            std::string msg;
+            if (all_required) msg = "real tree enabled (diag.txt loaded)\n";
+            else if (loaded) msg = "fake tree kept: diag.txt missing required keys\n";
+            else msg = "fake tree kept: no diag.txt next to VxDll.dll\n";
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"real_tree.txt"), msg);
+        }
+    }
+
     const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
     const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
     const std::wstring out_path = vxipc::path_in_dir(dir, L"out.txt");
