@@ -1,0 +1,18 @@
+{
+  "started_at": "2026-12-28T22:28:55.9920846Z",
+  "vortex_pid": 4016,
+  "window_seen": true,
+  "signed_in": true,
+  "joined_game": true,
+  "injector_exit": 0,
+  "inject_ok": true,
+  "diag_exit": -1,
+  "diag_file": "D:\\a\\vortex-executor\\vortex-executor\\runner-out\\live-scan\\diag.txt",
+  "test_tree_exit": 0,
+  "test_tree_output": "Players Players Players\nLocalPlayer LocalPlayer 1\nCharacter Character\nHumanoid Humanoid\nWalkSpeed before 16\nWalkSpeed after 50\nWorkspace children 0\n",
+  "hook_enable_exit": 0,
+  "dump_hook_exit": 0,
+  "dump_hook_output": "hook_installed=1 enabled=1 total=0\ntype_counts:\nentries (latest up to 200):\njump_table_xrefs=0\n",
+  "alive_at_end": true,
+  "note": ""
+}
