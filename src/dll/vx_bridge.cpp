@@ -232,7 +232,7 @@ void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid)
 
 bool consume_diag_trigger(const std::wstring& dir) {
     std::wstring p = vxipc::path_in_dir(dir, L"diag.trigger");
-    if (!vxprobe::file_exists(p)) return false;
+    if (!vxipc::file_exists(p)) return false;
     vxipc::delete_file(p);
     return true;
 }
