@@ -35,6 +35,7 @@ size_t module_size(HMODULE mod) {
     }
 }
 
+// Find a PE section by name; returns (rva, size) or (0,0).
 void section_info(HMODULE mod, const char* name, size_t* rva_out, size_t* size_out) {
     *rva_out = 0; *size_out = 0;
     if (!mod) return;
@@ -59,6 +60,7 @@ void section_info(HMODULE mod, const char* name, size_t* rva_out, size_t* size_o
 
 const size_t kCandidateGlobalOffsets[] = { 0x2f8, 0x300, 0x308, 0x310, 0x318, 0x320, 0x328, 0x330 };
 
+// Try to read a lua_State candidate at address `cand`. Returns confidence (0 if not).
 int lua_state_confidence(const void* cand) {
     if (!vxprobe::readable(cand, 0x80)) return 0;
     void* ci = nullptr, *base_ci = nullptr, *g = nullptr;
@@ -67,11 +69,13 @@ int lua_state_confidence(const void* cand) {
     if (!vxprobe::read_ptr(cand, 0x20, &ci)) return 0;
     if (!vxprobe::read_ptr(cand, 0x40, &base_ci)) return 0;
     if (!ci || !base_ci) return 0;
+    // status byte
     uint8_t st = 0;
     if (!vxprobe::readable(static_cast<const char*>(cand) + 3, 1)) return 0;
     __try { st = *reinterpret_cast<const unsigned char*>(static_cast<const char*>(cand) + 3); }
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     if (st != 0 && st != 1 && st != 6) return 0;
+    // self-reference
     bool selfref = false;
     for (size_t goff : kCandidateGlobalOffsets) {
         void* back = nullptr;
@@ -98,6 +102,7 @@ ScanResult scan() {
         return r;
     }
 
+    // Scan .data section for lua_State candidates.
     size_t data_rva = 0, data_size = 0;
     section_info(mod, ".data", &data_rva, &data_size);
     const unsigned char* data_base = reinterpret_cast<const unsigned char*>(mod) + data_rva;
@@ -105,8 +110,13 @@ ScanResult scan() {
     void* best_L = nullptr;
     int best_conf = 0;
     int candidate_count = 0;
+    // Bound the scan so it cannot hang the worker for minutes.  Vortex's
+    // .data section can be tens of MB; cap at 8 MB of slots.
+    const size_t kMaxScanBytes = 8 * 1024 * 1024;
+    size_t scan_limit = data_size;
+    if (scan_limit > kMaxScanBytes) scan_limit = kMaxScanBytes;
     if (data_size > 0) {
-        for (size_t off = 0; off + sizeof(void*) <= data_size; off += sizeof(void*)) {
+        for (size_t off = 0; off + sizeof(void*) <= scan_limit; off += sizeof(void*)) {
             void* cand = nullptr;
             if (!vxprobe::read_ptr(data_base + off, 0, &cand)) continue;
             if (!cand) continue;
@@ -120,9 +130,12 @@ ScanResult scan() {
             }
         }
     }
+    // Fallback: scan only the first 4 MB of the image (not the whole 141 MB).
     if (!best_L) {
         const unsigned char* base = reinterpret_cast<const unsigned char*>(mod);
-        for (size_t off = 0; off + sizeof(void*) <= r.module_size; off += sizeof(void*)) {
+        size_t fb_limit = r.module_size;
+        if (fb_limit > 4 * 1024 * 1024) fb_limit = 4 * 1024 * 1024;
+        for (size_t off = 0; off + sizeof(void*) <= fb_limit; off += sizeof(void*)) {
             void* cand = nullptr;
             if (!vxprobe::read_ptr(base + off, 0, &cand)) continue;
             if (!cand) continue;
@@ -145,6 +158,7 @@ ScanResult scan() {
         r.reason = "no lua_State candidate found by self-referential scan";
     }
 
+    // game/players/etc. not resolved; report not-found so fallback stays.
     r.game_confidence = 0;
     r.players_confidence = 0;
     r.local_player_confidence = 0;
@@ -152,6 +166,7 @@ ScanResult scan() {
     r.humanoid_confidence = 0;
     r.walkspeed_confidence = 0;
 
+    // Evidence
     char buf[256];
     std::snprintf(buf, sizeof(buf), "module_base=%s module_size=0x%llx data_section_rva=0x%llx data_section_size=0x%llx",
                   hex_ptr(r.module_base).c_str(), static_cast<unsigned long long>(r.module_size),
@@ -161,6 +176,7 @@ ScanResult scan() {
     r.evidence += "lua_state_candidates=" + std::to_string(candidate_count) + "\n";
     r.evidence += "lua_state_candidate=" + hex_ptr(r.lua_state_candidate) + " confidence=" + std::to_string(r.lua_state_confidence) + "\n";
 
+    // Verify static RVAs at runtime (readable memory).
     auto check_rva = [&](const char* label, size_t rva, size_t nbytes) {
         void* addr = reinterpret_cast<unsigned char*>(mod) + rva;
         bool rd = vxprobe::readable(addr, nbytes);
@@ -175,6 +191,7 @@ ScanResult scan() {
     check_rva("instance_string_cluster", 0x59c2000, 16);
     check_rva("instance_access_guard_str", 0x7a128c0, 32);
 
+    // Instance-name string cluster (static evidence).
     r.evidence += "static string cluster (instance names) RVA 0x59c2000..0x59c2600 (Players, Workspace, Humanoid, Character, WalkSpeed, LocalPlayer, DataModel)\n";
     r.evidence += "static lua_newstate RVA 0x5322f90 (prologue verified)\n";
     r.evidence += "static lua_resume RVA 0x5326330 (prologue verified)\n";
@@ -215,7 +232,7 @@ void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid)
 
 bool consume_diag_trigger(const std::wstring& dir) {
     std::wstring p = vxipc::path_in_dir(dir, L"diag.trigger");
-    if (!vxipc::file_exists(p)) return false;
+    if (!vxprobe::file_exists(p)) return false;
     vxipc::delete_file(p);
     return true;
 }
