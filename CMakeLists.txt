@@ -55,6 +55,13 @@ if(MSVC)
 endif()
 add_subdirectory("${VX_LUAU_DIR}" "${CMAKE_BINARY_DIR}/luau" EXCLUDE_FROM_ALL)
 
+# VxDll is injected by manual mapping.  The Windows unwinder cannot find the
+# exception tables of an image that is not in the loader's module list, so a
+# C++ exception thrown inside the mapped DLL would kill the worker thread before
+# lua_pcall can catch it.  Luau's setjmp/longjmp error path keeps script errors
+# (and timeouts) inside the mapped DLL.
+target_compile_definitions(Luau.VM PUBLIC LUA_USE_LONGJMP=1)
+
 # ---------------------------------------------------------------------------
 # Platform independent Luau engine.  The DLL and the local test host use the
 # same source file.
