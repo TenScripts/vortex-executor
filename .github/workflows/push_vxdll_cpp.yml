@@ -1,0 +1,15 @@
+name: Push vxdll.cpp
+on: workflow_dispatch
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Write src/dll/vxdll.cpp
+        env:
+          B64DATA: test
+        run: |
+          echo test
