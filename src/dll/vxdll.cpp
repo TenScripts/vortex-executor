@@ -92,8 +92,9 @@ DWORD WINAPI worker_thread(LPVOID) {
     }
 
     // Let a normal LoadLibrary (the test host) finish loader work before the
-    // worker starts touching files and threads.
-    Sleep(60);
+    // worker starts touching files and threads.  1.5 s is enough; the old 60 s
+    // wait made VxDiag.ps1 time out before the first scan even started.
+    Sleep(1500);
 
     const std::wstring dir = vxipc::dir_for_pid(GetCurrentProcessId());
     vxipc::ensure_dir(vxipc::temp_root());
