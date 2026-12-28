@@ -5,7 +5,7 @@ param(
 )
 
 # Signs Vortex in with VORTEX_USER/VORTEX_PASS from the environment, joins a
-# public game world, injects the downloaded build-139 executor, runs
+# public game world, injects the downloaded build-149 executor, runs
 # VxRun.exe --diag and --file test_tree.luau, and leaves all evidence in OutDir.
 
 $ErrorActionPreference = 'Stop'
@@ -246,7 +246,7 @@ try {
     try { $process.Refresh(); $record.joined_game = (-not $process.HasExited) } catch { $record.joined_game = $false }
     if ($process.HasExited) { throw "Vortex exited before injection (exit=$($process.ExitCode))" }
 
-    Log 'action: inject build-139'
+    Log 'action: inject build-149'
     $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($process.Id)", '--dll', $dll, '--wait', '7') -TimeoutSec 60
     $record.injector_exit = $inj.ExitCode
     $record.inject_ok = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
@@ -271,6 +271,14 @@ try {
         Log '===== diag.txt ====='
         Get-Content -LiteralPath $diagFile | ForEach-Object { Log $_ }
         Log '===== end diag.txt ====='
+    }
+    $diagProgress = Join-Path $ipcRoot "$($process.Id)\diag.progress"
+    if (Test-Path -LiteralPath $diagProgress) {
+        $destProgress = Join-Path $resultDir 'diag.progress'
+        Copy-Item -LiteralPath $diagProgress -Destination $destProgress -Force
+        Log '===== diag.progress ====='
+        Get-Content -LiteralPath $diagProgress | ForEach-Object { Log $_ }
+        Log '===== end diag.progress ====='
     }
     else {
         Log 'diag.txt did not appear'
