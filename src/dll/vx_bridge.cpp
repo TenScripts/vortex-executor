@@ -110,9 +110,25 @@ ScanResult scan() {
     void* best_L = nullptr;
     int best_conf = 0;
     int candidate_count = 0;
-    // TEMPORARY: skip the heavy scan loops to confirm scan() returns.
-    (void)data_base;
-    (void)data_size;
+    // Scan first 64KB of .data only (bisect).
+    size_t scan_limit = data_size;
+    if (scan_limit > 64 * 1024) scan_limit = 64 * 1024;
+    for (size_t off = 0; off + sizeof(void*) <= scan_limit; off += sizeof(void*)) {
+        void* cand = nullptr;
+        if (!vxprobe::read_ptr(data_base + off, 0, &cand)) continue;
+        if (!cand) continue;
+        uintptr_t cv = reinterpret_cast<uintptr_t>(cand);
+        if (cv < 0x100000ull) continue;
+        if (cv & 0x7ull) continue;
+        int conf = lua_state_confidence(cand);
+        if (conf > 0) {
+            ++candidate_count;
+            if (conf > best_conf) {
+                best_conf = conf;
+                best_L = cand;
+            }
+        }
+    }
 
     if (best_L) {
         r.lua_state_candidate = best_L;
