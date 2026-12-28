@@ -754,6 +754,33 @@ void push_service(lua_State* L, int game, const char* service_name) {
         lua_pushvalue(L, player);
         lua_settable(L, -3);
         lua_pop(L, 1);
+
+        // Give the local player a Character with a Humanoid so the instance
+        // tree exercises property read/write, GetChildren and FindFirstChild.
+        push_new_instance(L, "Model");
+        int character = lua_gettop(L);
+        lua_pushliteral(L, "Character");
+        lua_setfield(L, character, "__name");
+
+        push_new_instance(L, "Humanoid");
+        int humanoid = lua_gettop(L);
+        lua_pushliteral(L, "Humanoid");
+        lua_setfield(L, humanoid, "__name");
+        lua_getfield(L, humanoid, "__props");
+        lua_pushliteral(L, "WalkSpeed");
+        lua_pushnumber(L, 16);
+        lua_settable(L, -3);
+        lua_pop(L, 1);
+        set_parent(L, humanoid, character);
+
+        lua_getfield(L, player, "__props");
+        lua_pushliteral(L, "Character");
+        lua_pushvalue(L, character);
+        lua_settable(L, -3);
+        lua_pop(L, 1);
+
+        lua_pop(L, 1);  // humanoid
+        lua_pop(L, 1);  // character
         lua_pop(L, 1);  // player
     }
 
@@ -842,7 +869,7 @@ void install_environment(lua_State* L) {
 
     // Instance global.
     lua_newtable(L);
-    register_function(L, lua_gettop(L), "new", instance_new);
+    register_function(L, methods, "new", instance_new);
     lua_setglobal(L, "Instance");
 
     // game (DataModel) with a small set of useful services.
@@ -884,7 +911,7 @@ bool Engine::init(std::string* error) {
 
     impl_->L = luaL_newstate();
     if (!impl_->L) {
-        if (error) *error = "luaL_newstate failed";
+        if (error) *error = "engine init failed";
         return false;
     }
 
