@@ -158,6 +158,9 @@ DWORD WINAPI worker_thread(LPVOID) {
         }
     }
 
+    // Publish hook buffer metadata (buffer not yet capturing until enabled).
+    vxb::publish_hook_meta(dir);
+
     const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
     const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
     const std::wstring out_path = vxipc::path_in_dir(dir, L"out.txt");
@@ -211,6 +214,23 @@ DWORD WINAPI worker_thread(LPVOID) {
         if (vxb::consume_dump_lua_trigger(dir)) {
             std::string dump = vxb::dump_lua();
             vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.txt"), dump);
+        }
+
+        // Hook toggle: VxRun --enable-hook / --disable-hook.
+        {
+            int ht = vxb::consume_hook_toggle(dir);
+            if (ht == 1) {
+                if (!vxb::instance_hook_installed()) {
+                    HMODULE mod = GetModuleHandleW(nullptr);
+                    vxb::install_instance_hook(reinterpret_cast<uintptr_t>(mod));
+                }
+                vxb::set_instance_hook_enabled(true);
+                vxb::publish_hook_meta(dir);
+            } else if (ht == -1) {
+                vxb::set_instance_hook_enabled(false);
+                vxb::uninstall_instance_hook();
+                vxb::publish_hook_meta(dir);
+            }
         }
 
         Sleep(25);
