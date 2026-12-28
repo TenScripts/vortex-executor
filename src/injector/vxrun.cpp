@@ -33,7 +33,8 @@ std::string wide_to_utf8(const std::wstring& s) {
 void usage() {
     std::cout << "Usage: VxRun.exe --pid N (--script \"luau source\" | --file path) [--timeout seconds]\n";
     std::cout << "       VxRun.exe --pid N --diag\n";
-    std::cout << "       VxRun.exe --apply-diag path\n";
+    std::cout << "       VxRun.exe --pid N --dump-lua\n";
+    std::cout << "       VxRun.exe --pid N --apply-diag path\n";
 }
 
 bool parse_ull(const std::wstring& s, unsigned long long* out) {
@@ -52,6 +53,7 @@ int wmain(int argc, wchar_t** argv) {
     std::wstring file;
     unsigned timeout_seconds = 25;
     bool diag = false;
+    bool dump_lua = false;
     std::wstring apply_diag;
 
     for (int i = 1; i < argc; ++i) {
@@ -78,6 +80,8 @@ int wmain(int argc, wchar_t** argv) {
             if (!next(&file)) { usage(); return 5; }
         } else if (arg == L"--diag") {
             diag = true;
+        } else if (arg == L"--dump-lua") {
+            dump_lua = true;
         } else if (arg == L"--apply-diag") {
             if (!next(&apply_diag)) { usage(); return 5; }
         } else if (arg == L"--timeout") {
@@ -125,7 +129,7 @@ int wmain(int argc, wchar_t** argv) {
         usage();
         return 5;
     }
-    if (!diag && script_w.empty() && file.empty()) {
+    if (!diag && !dump_lua && script_w.empty() && file.empty()) {
         usage();
         return 5;
     }
@@ -150,9 +154,9 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr << "ERROR: cannot write diag trigger\n";
             return 5;
         }
-        // The scan has a 60 s budget, so wait up to 90 s and print the
-        // progress file while it runs.  The old fixed 10 s wait made diag.txt
-        // look empty.
+        // The scan has a 45 s budget, so wait up to 120 s (still under the
+        // runner's 180 s step timeout) and print the progress file while it
+        // runs.  The old fixed 10 s wait made diag.txt look empty.
         const ULONGLONG start = GetTickCount64();
         std::string last_progress;
         for (;;) {
@@ -174,8 +178,37 @@ int wmain(int argc, wchar_t** argv) {
                 }
                 return 0;
             }
-            if (GetTickCount64() - start > 90000) {
-                std::cerr << "ERROR: timed out after 90 s waiting for diag.txt\n";
+            if (GetTickCount64() - start > 120000) {
+                std::cerr << "ERROR: timed out after 120 s waiting for diag.txt\n";
+                return 3;
+            }
+            Sleep(100);
+        }
+    }
+
+    if (dump_lua) {
+        // Trigger a Lua structure dump in the worker and print its output.
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"dump_lua.txt"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write dump_lua trigger\n";
+            return 5;
+        }
+        const ULONGLONG start = GetTickCount64();
+        for (;;) {
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"dump_lua.txt"))) {
+                std::string text;
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"dump_lua.txt"), &text, 64 * 1024)) {
+                    std::fwrite(text.data(), 1, text.size(), stdout);
+                    if (!text.empty() && text.back() != '\n') std::fputc('\n', stdout);
+                    std::fflush(stdout);
+                }
+                return 0;
+            }
+            if (GetTickCount64() - start > 120000) {
+                std::cerr << "ERROR: timed out after 120 s waiting for dump_lua.txt\n";
                 return 3;
             }
             Sleep(100);

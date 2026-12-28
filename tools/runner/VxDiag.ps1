@@ -19,9 +19,9 @@ Remove-Item $tmpProg -Force -ea 0
 
 # 2. Inject.
 & "$h\VxInjector.exe" --pid $p --dll "$h\VxDll.dll" --wait 15
-Write-Host "Injected. The scan runs inside Vortex and takes up to 60 s."
+Write-Host "Injected. The scan runs inside Vortex and takes up to 45 s."
 
-# 3. Trigger an on-demand scan and poll for the result file (90 s max).
+# 3. Trigger an on-demand scan and poll for the result file (120 s max).
 #    The old script waited a fixed 10 s, but the scan needs longer, so
 #    diag.txt looked empty.
 $runOut = Join-Path $h 'diag_run.txt'
@@ -30,7 +30,7 @@ $rx = Start-Process -FilePath "$h\VxRun.exe" -ArgumentList @('--pid', $p, '--dia
       -RedirectStandardOutput $runOut -RedirectStandardError "$h\diag_run.err" -PassThru -NoNewWindow
 
 $startAt = Get-Date
-$deadline = $startAt.AddSeconds(90)
+$deadline = $startAt.AddSeconds(120)
 $lastProg = ''
 $found = $false
 while ((Get-Date) -lt $deadline) {
@@ -44,6 +44,7 @@ while ((Get-Date) -lt $deadline) {
     }
   }
   if (Test-Path $tmpDiag) {
+    # Wait for the file to be stable for one poll before copying it.
     Start-Sleep -Milliseconds 600
     if (Test-Path $tmpDiag) { $found = $true; break }
   }
@@ -51,7 +52,7 @@ while ((Get-Date) -lt $deadline) {
 }
 
 if (-not $found) {
-  Write-Host "No diag.txt after 90 s. Still copying anything that exists."
+  Write-Host "No diag.txt after 120 s. Still copying anything that exists."
 }
 
 # 4. Copy every evidence file next to this script.

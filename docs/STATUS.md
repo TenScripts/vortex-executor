@@ -1,6 +1,25 @@
 # Real game bridge - status
 
-Updated: 2026-12-28 (turn 11 - CI green fix + keep scan)
+Updated: 2026-12-28 (turn 12 - Lua dump + offset fixes)
+
+## Turn 12 changes (this task)
+
+- Adopted offsets from branch `luau-layout-research` (docs/LUAU_LAYOUT_0.12.0.md):
+  string cluster RVA corrected to 0x59c3f18..0x59c46ce (was 0x59c2000..0x59c2600,
+  which was a file offset). Guard function at RVA 0x2321420 (size 0x67c), xref at
+  0x2321634, jump table 0x54a1640 (40 variants, variant 2). lua_State/global_State
+  offsets match the 0.12.0 layout (gt at +0x58, mainthread at +0x308, strt 0x20 bytes).
+- `src/dll/vx_bridge.cpp`: added `dump_lua()` (VxRun --dump-lua). It scans, then reads
+  the confirmed lua_State, dumps the globals table, scans global_State for registry
+  table candidates, walks the string table reporting runtime-name hits, and reports
+  the guard function bytes. Added `consume_dump_lua_trigger`.
+  Fixed LuaTable field offsets: lsizenode at +6 (was +7), metatable +0x10, array +0x18,
+  node +0x20 (were swapped). Registry read from verified g+0x620 with candidate fallback.
+- `src/dll/vxdll.cpp`: on-demand dump_lua trigger handling writes dump_lua.txt.
+- `src/injector/vxrun.cpp`: added `--dump-lua`; diag wait 120 s (under runner 180 s step timeout).
+- `src/dll/vx_bridge.h`: declarations for dump_lua and consume_dump_lua_trigger.
+- Scan budget reduced to 45 s; VxDiag polls up to 120 s.
+- CI: keep green; publish new prerelease build.
 
 ## Turn 11 changes
 
