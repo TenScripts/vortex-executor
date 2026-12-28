@@ -424,7 +424,7 @@ bool manual_map(DWORD pid, const std::vector<unsigned char>& dll, std::string* e
     }
 
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION |
-                                     PROCESS_VM_WRITE | PROCESS_VM_READ | PROCESS_SYNCHRONIZE,
+                                     PROCESS_VM_WRITE | PROCESS_VM_READ | SYNCHRONIZE,
                                  FALSE, pid);
     if (!process) {
         if (error) {
