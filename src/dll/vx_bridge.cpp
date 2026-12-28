@@ -3,6 +3,7 @@
 // can never crash Vortex and no __try is needed in the hot path.
 
 #define _WIN32_WINNT 0x0A00
+#define NOMINMAX
 #include <windows.h>
 
 #include <cstdint>
@@ -263,7 +264,7 @@ bool is_known_name(const std::string& s) {
 }
 
 struct NameRef { uintptr_t loc = 0, target = 0; std::string name; };
-struct Anchor { uintptr_t loc = 0, target = 0; const char* near = ""; };
+struct Anchor { uintptr_t loc = 0, target = 0; const char* near_sym = ""; };
 
 void progress(const std::string& text) {
     const std::wstring dir = vxipc::dir_for_pid(GetCurrentProcessId());
@@ -342,7 +343,7 @@ ScanResult scan() {
     progress("phase: pass 2 lua_State\n");
     struct Cand { uintptr_t addr; LuaProbe p; };
     std::vector<Cand> cands;
-    std::vector<Cand> near;
+    std::vector<Cand> near_misses;
     size_t candidates_seen = 0, words2 = 0;
 
     std::vector<std::pair<uintptr_t, uintptr_t>> ranges;
@@ -396,7 +397,7 @@ ScanResult scan() {
                     rg.candidates++;
                     if (cands.size() >= 16) goto pass2_done;
                 } else if ((p.score & 4) && ((p.score & 8) || (p.score & 16))) {
-                    if (near.size() < 300) near.push_back({ v, p });
+                    if (near_misses.size() < 300) near_misses.push_back({ v, p });
                 }
             }
             if (GetTickCount64() - last_prog >= 3000) {
@@ -416,7 +417,7 @@ pass2_done:
     if (!time_left()) timed_out = true;
 
     std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.p.conf > b.p.conf; });
-    std::sort(near.begin(), near.end(), [](const Cand& a, const Cand& b) { return bits(a.p.score) > bits(b.p.score); });
+    std::sort(near_misses.begin(), near_misses.end(), [](const Cand& a, const Cand& b) { return bits(a.p.score) > bits(b.p.score); });
 
     if (!cands.empty()) {
         r.lua_state_candidate = reinterpret_cast<void*>(cands[0].addr);
@@ -533,7 +534,7 @@ pass2_done:
     for (size_t i = 0; i < anchors.size(); ++i) {
         std::snprintf(b, sizeof(b), "  anchor_%llu loc=%s target=%s near=%s\n",
                       (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(anchors[i].loc)).c_str(),
-                      hex_ptr(reinterpret_cast<void*>(anchors[i].target)).c_str(), anchors[i].near);
+                      hex_ptr(reinterpret_cast<void*>(anchors[i].target)).c_str(), anchors[i].near_sym);
         add(b);
     }
     add("code_anchor_count=" + std::to_string(anchors.size()) + "\n");
@@ -556,11 +557,11 @@ pass2_done:
     }
     if (cands.empty()) add("lua_state_candidate=0x0 confidence=0\n");
 
-    add("near_miss_count=" + std::to_string(near.size()) + "\n");
-    for (size_t i = 0; i < near.size() && i < 10; ++i) {
+    add("near_miss_count=" + std::to_string(near_misses.size()) + "\n");
+    for (size_t i = 0; i < near_misses.size() && i < 10; ++i) {
         std::snprintf(b, sizeof(b), "  near_miss_%llu=%s score=%d layout=%d why=%s\n",
-                      (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(near[i].addr)).c_str(),
-                      near[i].p.score, near[i].p.layout, probe_reason(near[i].p).c_str());
+                      (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(near_misses[i].addr)).c_str(),
+                      near_misses[i].p.score, near_misses[i].p.layout, probe_reason(near_misses[i].p).c_str());
         add(b);
     }
 
