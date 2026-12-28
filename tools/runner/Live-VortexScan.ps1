@@ -150,6 +150,9 @@ $record = [ordered]@{
     diag_file         = ''
     test_tree_exit    = $null
     test_tree_output  = ''
+    hook_enable_exit  = $null
+    dump_hook_exit    = $null
+    dump_hook_output  = ''
     alive_at_end      = $false
     note              = ''
 }
@@ -255,12 +258,12 @@ try {
 
     Start-Sleep -Seconds 2
     Log 'action: run diag'
-    $diagTool = Invoke-Tool -Label 'diag' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--diag') -TimeoutSec 180
+    $diagTool = Invoke-Tool -Label 'diag' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--diag') -TimeoutSec 300
     $record.diag_exit = $diagTool.ExitCode
 
     $diagFile = Join-Path $ipcRoot "$($process.Id)\diag.txt"
     Log "waiting for diag file: $diagFile"
-    $diagDeadline = (Get-Date).AddSeconds(120)
+    $diagDeadline = (Get-Date).AddSeconds(180)
     while ((Get-Date) -lt $diagDeadline -and -not (Test-Path -LiteralPath $diagFile)) {
         Start-Sleep -Seconds 3
     }
@@ -292,6 +295,31 @@ try {
     $treeTool.Text | Set-Content -Path $treeDest -Encoding utf8
     Log '===== test_tree output saved ====='
 
+    Log 'action: enable instance hook'
+    $enableTool = Invoke-Tool -Label 'enable_hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook') -TimeoutSec 60
+    $record.hook_enable_exit = $enableTool.ExitCode
+    Log "hook enable exit=$($enableTool.ExitCode)"
+
+    Log 'waiting 20s for hook to capture records'
+    Start-Sleep -Seconds 20
+
+    Log 'action: dump hook'
+    $dumpTool = Invoke-Tool -Label 'dump_hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-hook') -TimeoutSec 300
+    $record.dump_hook_exit = $dumpTool.ExitCode
+    $record.dump_hook_output = $dumpTool.Text
+    $dumpDest = Join-Path $resultDir 'dump_hook_output.txt'
+    $dumpTool.Text | Set-Content -Path $dumpDest -Encoding utf8
+    Log '===== dump_hook output saved ====='
+
+    $dumpHookFile = Join-Path $ipcRoot "$($process.Id)\dump_hook.txt"
+    if (Test-Path -LiteralPath $dumpHookFile) {
+        Copy-Item -LiteralPath $dumpHookFile -Destination (Join-Path $resultDir 'dump_hook.txt') -Force
+    }
+    $hookMetaFile = Join-Path $ipcRoot "$($process.Id)\hook_meta.txt"
+    if (Test-Path -LiteralPath $hookMetaFile) {
+        Copy-Item -LiteralPath $hookMetaFile -Destination (Join-Path $resultDir 'hook_meta.txt') -Force
+    }
+
     try { $process.Refresh(); $record.alive_at_end = (-not $process.HasExited) } catch { $record.alive_at_end = $false }
 }
 catch {
@@ -313,6 +341,6 @@ finally {
     } catch {}
     Stop-Vortex
     $record | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $resultDir 'summary.json') -Encoding utf8
-    Log "LIVE_SCAN_SUMMARY pid=$($record.vortex_pid) window=$($record.window_seen) signed_in=$($record.signed_in) joined=$($record.joined_game) inject=$($record.injector_exit) inject_ok=$($record.inject_ok) diag=$($record.diag_exit) test_tree=$($record.test_tree_exit) alive=$($record.alive_at_end)"
+    Log "LIVE_SCAN_SUMMARY pid=$($record.vortex_pid) window=$($record.window_seen) signed_in=$($record.signed_in) joined=$($record.joined_game) inject=$($record.injector_exit) inject_ok=$($record.inject_ok) diag=$($record.diag_exit) test_tree=$($record.test_tree_exit) hook_enable=$($record.hook_enable_exit) dump_hook=$($record.dump_hook_exit) alive=$($record.alive_at_end)"
     if ($record.note) { Log "NOTE: $($record.note)" }
 }
