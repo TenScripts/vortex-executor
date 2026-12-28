@@ -1,6 +1,6 @@
 # Real game bridge - status
 
-Updated: 2026-12-28 (turn 7)
+Updated: 2026-12-28 (turn 8)
 
 ## Goal
 
@@ -17,52 +17,37 @@ Plus `Workspace`, `GetChildren`, `FindFirstChild`, `Parent`, `Name`, `ClassName`
 
 ## What works now
 
-Commit `8a1b6dda` is green in Windows CI (run 119) and released as prerelease
-`build-119`.
+Commit `aab5913` builds and pushes a real in-process scanner in `vxb::scan()`.
+The scanner runs inside Vortex on a real game, time-boxed to 20 s, and reports
+Lua_State candidates (with self-reference check) and instance-name pointer hits.
+It keeps the fake tree as fallback when nothing passes.
 
 - `VxGui.exe`, `VxDll.dll`, `VxInjector.exe`, `VxRun.exe` build on
   `windows-latest`.
-- `vx_engine_test` and `vx_bridge_chain_test` both pass (bridge chain test
-  exercises 6 assertions over the fake instance tree, including
-  Character/Humanoid/WalkSpeed).
+- `vx_engine_test` and `vx_bridge_chain_test` both pass.
 - Manual mapping into a process with the binary-signature mitigation works.
 - Embedded Luau 0.665 engine: `print`, `warn`, `loadstring`, `getgenv`,
   `identifyexecutor`, errors, timeouts, repeated runs.
-- `game` and `Instance` use a local fake tree inside `VxDll.dll`. They do not
-  touch Vortex's live game yet.
 - Safe memory probes (`src/common/vx_probe.h`) and a real-game bridge scanner
   (`src/dll/vx_bridge.*`) are in place. The bridge runs at startup and on
-  `VxRun.exe --diag`, writing `diag.txt` with module base, lua_State candidate,
-  confidence, and static RVA verification. Bad pointers never crash Vortex.
-- VxRun `--diag` mode triggers an on-demand scan and prints the log.
-- `vxdll.cpp` reads `diag.txt` next to `VxDll.dll` on attach; enables the real
-  instance tree only when all required keys are present, else keeps the fake
-  tree and logs why.
+  `VxRun.exe --diag`, writing `diag.txt`.
 - `VxDiag.cmd` (self-elevating) + `VxDiag.ps1` (worker) are the single
-  double-click entry point for Hamza; final message "DONE diag.txt is in this
-  folder" and Explorer open live in `VxDiag.cmd`.
-- CI auto-publishes a prerelease on push to main via the workflow's
-  "Publish prerelease build" step; prerelease `build-119` contains
-  `VortexExecutor-win64.zip` (with `VxDiag.cmd`/`VxDiag.ps1`) and
-  `SHA256SUMS.txt`.
+  double-click entry point for Hamza.
+- CI auto-publishes a prerelease on push to main. `build-119` is the last
+  known-green prerelease with `VxDiag.cmd`/`VxDiag.ps1` and `test_tree.luau`
+  in the zip.
+- `tools/runner/test_tree.luau` is now packaged into the release zip.
 
 ## What is left
 
-1. Find Vortex 0.12.0's live game root pointer and instance layout. The Windows
-   runner cannot produce this: Vortex stays at the main menu (no sign-in / no
-   game world) on the headless runner, so the diag reports game_ptr=0. Hamza must
-   run `VxDiag.cmd` on his PC while Vortex is in a game world, then send back
-   diag.txt.
-2. Replace the fake `game`/`Instance` with a safe proxy over the real tree,
-   keeping the fake tree as fallback when the real tree is not found. The proxy
-   code is wired (scan() reports game_ptr; when non-zero the real tree is used)
-   but no live offsets have been validated yet, so the fake tree remains the
-   default on every run so far.
-3. Run a real Vortex test on the Windows runner using the game-runner workflow
-   to gather diag evidence. The VORTEX_WIN_TOKEN blocker is removed: Vortex.exe
-   is hosted as split release assets (vortex-bin) and downloaded with GITHUB_TOKEN.
-4. Add tests for the bridge mapping logic with a fake instance tree host.
-5. Keep all existing tests green.
+1. Run the new scanner on Hamza's PC (real game world) and send back diag.txt.
+   The scanner reports Lua_State candidates and instance-name hits with
+   confidence and hex evidence. No offsets are hardcoded; everything comes from
+   the live process.
+2. With the diag evidence, fill in the instance offsets and enable the real
+   proxy. Keep the fake tree as fallback.
+3. Run a real Vortex test on the Windows runner using the game-runner workflow.
+4. Keep all existing tests green.
 
 ## Addresses found so far (0.12.0)
 
@@ -86,19 +71,11 @@ Low for any instance pointer or field offset (not found yet).
 
 Hamza double-clicks `VxDiag.cmd` (one UAC prompt) while Vortex is in a game
 world, waits for "DONE diag.txt is in this folder", and sends back `diag.txt`.
-Until then, the fake tree remains the default and all existing tests stay green.
-
-## Turn 6 update
-
-The release zip now also contains `VxDiag.cmd` and `VxDiag.ps1` next to the
-binaries. The single step for Hamza: double-click `VxDiag.cmd` (one UAC
-prompt), wait for "DONE diag.txt is in this folder", and send back `diag.txt`.
-The diag keys unlock the real instance tree: with a non-zero `game_ptr` (and
-`players_ptr`, `local_player_ptr`, `character_ptr`, `humanoid_ptr`,
-`walkspeed`) the executor switches from the fake tree to the live Vortex tree.
+Then runs `VxRun.exe --pid <PID> --file test_tree.luau` and sends the output.
+Until the diag evidence arrives, the fake tree remains the default.
 
 ## What a new session should do first
 
 1. Read `docs/REAL_GAME.md` and `docs/OFFSETS_0.12.0.md`.
-2. Build the Linux engine tests to confirm baseline green.
-3. Check the latest game-runner artifact for diag.txt evidence.
+2. Check the latest game-runner artifact for diag.txt evidence.
+3. Build the Linux engine tests to confirm baseline green.
