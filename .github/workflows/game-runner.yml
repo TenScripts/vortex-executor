@@ -147,6 +147,14 @@ jobs:
         run: |
           & .\tools\runner\Test-VortexAttach.ps1 -VortexExe $env:VORTEX_EXE -BinDir (Join-Path $PWD 'build\bin') -OutDir $env:OUT_DIR
 
+      - name: Probe Vortex game card and sign-in screens
+        id: ui
+        if: steps.vortex.outputs.have_vortex == 'true'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          & .\tools\runner\Probe-VortexUI.ps1 -VortexExe $env:VORTEX_EXE -OutDir $env:OUT_DIR
+
       - name: Upload runner evidence
         if: always()
         uses: actions/upload-artifact@v4
