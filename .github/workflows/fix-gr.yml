@@ -1,0 +1,17 @@
+name: Fix game-runner artifact name
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sed -i 's/VortexExecutor-win64-hooktest18/VortexExecutor-win64-hooktest1/g' .github/workflows/game-runner.yml
+          git config user.name fixer
+          git config user.email fixer@users.noreply.github.com
+          git add .github/workflows/game-runner.yml
+          git diff --cached --quiet || git commit -m 'game-runner: fix artifact name hooktest1'
+          git push
