@@ -1,0 +1,5 @@
+#include "vx_engine.h"
+#include "../common/vx_ipc.h"
+#include "vx_bridge.h"
+#include "vx_hook_probe.h"
+#include "vx_offsets.h"
