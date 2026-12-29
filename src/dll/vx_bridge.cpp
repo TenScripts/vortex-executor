@@ -1202,7 +1202,7 @@ void set_instance_hook_enabled(bool on) { g_hook_enabled = on; }
 bool instance_hook_enabled() { return g_hook_enabled; }
 
 extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* a4) {
-    if (g_hook_enabled) {
+    if (g_hook_enabled) { __try {
         uint32_t tc = 0xFFFFFFFFu;
         __try { tc = *reinterpret_cast<uint32_t*>(instance); } __except (EXCEPTION_EXECUTE_HANDLER) { tc = 0xFFFFFFFFu; }
         uint8_t bytes[16] = {};
@@ -1217,7 +1217,7 @@ extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* 
         g_hook_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_hook_mod_base;
         memcpy(g_hook_buf[slot].bytes, bytes, 16);
         if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));
-    }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
     typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
     __try { ((TrampFn)g_hook_tramp)(instance, a2, a3, a4); }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
