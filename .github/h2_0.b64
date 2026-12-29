@@ -1,0 +1,128 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 369930c..b0c3a25 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -107,6 +107,7 @@ if(WIN32)
+   add_library(VxDll SHARED
+     src/dll/vxdll.cpp
+     src/dll/vx_bridge.cpp
++    src/dll/vx_sampler.cpp
+     src/dll/vx_offsets.cpp
+   )
+   target_include_directories(VxDll PRIVATE src/engine src/dll src/common)
+diff --git a/src/dll/vx_bridge.h b/src/dll/vx_bridge.h
+index db10f20..71d12d4 100644
+--- a/src/dll/vx_bridge.h
++++ b/src/dll/vx_bridge.h
+@@ -69,4 +69,15 @@ int consume_hook_toggle(const std::wstring& dir);
+ // Scan the module for references to the guard jump table (RVA 0x54a1640).
+ std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size);
+ 
++// Property getter hook at module_base + 0x2329030 (rcx=instance, rdx=descriptor, r8=arg3).
++bool install_property_hook(uintptr_t module_base);
++bool uninstall_property_hook();
++bool property_hook_installed();
++void set_property_hook_enabled(bool on);
++bool property_hook_enabled();
++
++// Sample RIP of every thread of this process: samples times, interval_ms apart.
++// Writes <dir>\rip_histogram.txt with the top 40 module RVAs.
++void sample_rip_histogram(const std::wstring& dir, unsigned samples, unsigned interval_ms);
++
+ }  // namespace vxb
+diff --git a/src/dll/vx_sampler.cpp b/src/dll/vx_sampler.cpp
+new file mode 100644
+index 0000000..438134b
+--- /dev/null
++++ b/src/dll/vx_sampler.cpp
+@@ -0,0 +1,131 @@
++// Thread RIP sampler for VxDll.  Samples every thread of the host process
++// 40 times at 0.5 s, maps each RIP to its module RVA, and writes
++// <dir>\rip_histogram.txt with the top 40 RVAs by count.
++
++#define _WIN32_WINNT 0x0A00
++#include <windows.h>
++#include <tlhelp32.h>
++
++#include <algorithm>
++#include <cstdio>
++#include <map>
++#include <string>
++#include <vector>
++
++#include "../common/vx_ipc.h"
++#include "vx_bridge.h"
++
++namespace vxb {
++namespace {
++
++size_t module_size(uintptr_t base) {
++    if (!base) return 0;
++    const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
++    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return 0;
++    const IMAGE_NT_HEADERS64* nt =
++        reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
++    if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
++    return nt->OptionalHeader.SizeOfImage;
++}
++
++uintptr_t main_base() {
++    return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
++}
++
++// Map an address to (module base, RVA).  Falls back to the main module.
++uintptr_t map_rva(uintptr_t addr) {
++    HMODULE hmod = nullptr;
++    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
++                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                           reinterpret_cast<LPCWSTR>(addr), &hmod) &&
++        hmod) {
++        return addr - reinterpret_cast<uintptr_t>(hmod);
++    }
++    uintptr_t mb = main_base();
++    return addr - mb;
++}
++
++struct ThreadCtx {
++    DWORD tid;
++    HANDLE handle;
++};
++
++void sample_once(std::map<uintptr_t, uint64_t>& counts, uint64_t& total) {
++    DWORD pid = GetCurrentProcessId();
++    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
++    if (snap == INVALID_HANDLE_VALUE) return;
++    std::vector<ThreadCtx> threads;
++    THREADENTRY32 te;
++    te.dwSize = sizeof(te);
++    if (Thread32First(snap, &te)) {
++        do {
++            if (te.dwSize >= FIELD_OFFSET(THREADENTRY32, th32OwnerProcessID) +
++                                sizeof(te.th32OwnerProcessID) &&
++                te.th32OwnerProcessID == pid) {
++                HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT |
++                                          THREAD_QUERY_LIMITED_INFORMATION,
++                                      FALSE, te.th32ThreadID);
++                if (h) threads.push_back({te.th32ThreadID, h});
++            }
++            te.dwSize = sizeof(te);
++        } while (Thread32Next(snap, &te));
++    }
++    CloseHandle(snap);
++
++    for (auto& tc : threads) {
++        if (SuspendThread(tc.handle) == static_cast<DWORD>(-1)) {
++            CloseHandle(tc.handle);
++            continue;
++        }
++        CONTEXT ctx;
++        ZeroMemory(&ctx, sizeof(ctx));
++        ctx.ContextFlags = CONTEXT_CONTROL;
++        if (GetThreadContext(tc.handle, &ctx)) {
++            uintptr_t rip = static_cast<uintptr_t>(ctx.Rip);
++            if (rip) {
++                counts[map_rva(rip)]++;
++                total++;
++            }
++        }
++ 
