@@ -76,13 +76,26 @@ std::string hex24(uintptr_t addr) {
     return s;
 }
 
+// No C++ objects in this function: MSVC rejects __try in a function that
+// needs object unwinding (C2712).
+int guarded_guard_call(void* i0, void* i1, void* i2, void* i3) {
+    HMODULE mod = GetModuleHandleW(nullptr);
+    uintptr_t target = reinterpret_cast<uintptr_t>(mod) + 0x2321420;
+    typedef void(__fastcall *GuardFn)(void*, void*, void*, void*);
+    GuardFn fn = reinterpret_cast<GuardFn>(target);
+    __try {
+        fn(i0, i1, i2, i3);
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return static_cast<int>(GetExceptionCode());
+    }
+}
+
 std::string hook_self_test_run() {
     std::string out;
     HMODULE mod = GetModuleHandleW(nullptr);
     uintptr_t target = reinterpret_cast<uintptr_t>(mod) + 0x2321420;
     out += "guard_bytes=" + hex24(target) + "\n";
-    typedef void(__fastcall *GuardFn)(void*, void*, void*, void*);
-    GuardFn fn = reinterpret_cast<GuardFn>(target);
     unsigned char buf[64];
     std::memset(buf, 0, sizeof(buf));
     void* insts[3];
@@ -90,17 +103,15 @@ std::string hook_self_test_run() {
     insts[1] = reinterpret_cast<void*>(static_cast<uintptr_t>(0x10));
     insts[2] = buf;
     for (int i = 0; i < 3; ++i) {
-        __try {
-            fn(insts[i], nullptr, nullptr, nullptr);
-            char b[64];
+        int code = guarded_guard_call(insts[i], nullptr, nullptr, nullptr);
+        char b[80];
+        if (code == 0) {
             std::snprintf(b, sizeof(b), "self_test[%d]=ok\n", i);
-            out += b;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            char b[80];
-            std::snprintf(b, sizeof(b), "self_test[%d]=exception 0x%lx\n", i,
-                          static_cast<unsigned long>(GetExceptionCode()));
-            out += b;
+        } else {
+            std::snprintf(b, sizeof(b), "self_test[%d]=exception 0x%x\n", i,
+                          static_cast<unsigned int>(code));
         }
+        out += b;
     }
     out += vxb::dump_hook();
     return out;
