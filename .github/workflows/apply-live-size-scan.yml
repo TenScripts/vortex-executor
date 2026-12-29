@@ -15,7 +15,7 @@ jobs:
         with:
           ref: runner-live-test
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Patch live scan and workflow
+      - name: Patch live scan
         run: |
           python3 << 'PY'
           p = 'tools/runner/Live-VortexScan.ps1'
@@ -24,15 +24,11 @@ jobs:
               s = s.replace('0x2329030', '0x23ffd00')
               open(p, 'w', encoding='utf-8', newline='').write(s)
               print('patched Live-VortexScan.ps1')
-          g = '.github/workflows/game-runner.yml'
-          t = open(g, encoding='utf-8').read()
-          t = t.replace('name: VortexExecutor-win64-hooktest29', 'name: VortexExecutor-win64-hooktest30')
-          t = t.replace('run-id: 52547823141', 'run-id: 52583603645')
-          open(g, 'w', encoding='utf-8', newline='').write(t)
-          print('patched game-runner.yml')
+          else:
+              print('already patched')
           PY
           git config user.name "size-live-bot"
           git config user.email "size-live-bot@users.noreply.github.com"
-          git add tools/runner/Live-VortexScan.ps1 .github/workflows/game-runner.yml
-          git commit -m "runner: read back BasePart Size getter and use hooktest30" || true
+          git add tools/runner/Live-VortexScan.ps1
+          git commit -m "runner: read back BasePart Size getter target" || true
           git push
