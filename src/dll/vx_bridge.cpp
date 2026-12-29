@@ -1,1 +1,1 @@
-PLACEHOLDER
+// Real-game bridge for VxDll.dll.  Every read uses ReadProcessMemory on our own
