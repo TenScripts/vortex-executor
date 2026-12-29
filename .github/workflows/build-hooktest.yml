@@ -50,6 +50,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "vx_engine_test failed: $LASTEXITCODE" }
           & .\build\bin\vx_bridge_chain_test.exe
           if ($LASTEXITCODE -ne 0) { throw "vx_bridge_chain_test failed: $LASTEXITCODE" }
+          & .\build\bin\hook_stub_test.exe
+          if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE" }
 
       - name: Package Windows build
         shell: pwsh
