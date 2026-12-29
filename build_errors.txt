@@ -1,4 +1,0 @@
-
-D:\a\vortex-executor\vortex-executor\tests\hook_stub_test.cpp(31): error C2065: 'MEM_FIXED': undeclared identifier
-D:\a\vortex-executor\vortex-executor\tests\hook_stub_test.cpp(30): error C2660: 'VirtualAlloc': function does not take 3 arguments
-
