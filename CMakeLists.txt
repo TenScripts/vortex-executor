@@ -100,6 +100,7 @@ if(WIN32)
     src/dll/vxdll.cpp
     src/dll/vx_bridge.cpp
     src/dll/vx_offsets.cpp
+    src/dll/vx_hook_probe.cpp
   )
   target_include_directories(VxDll PRIVATE src/engine src/dll src/common)
   target_link_libraries(VxDll PRIVATE vx_engine)
