@@ -92,6 +92,31 @@ if (-not $ok) { return 'read_failed' }
 return (($buf | ForEach-Object { $_.ToString('x2') }) -join ' ')
 } finally { [MemRead]::CloseHandle($h) | Out-Null }
 }
+function Get-Pixel {
+param([int]$X,[int]$Y)
+Add-Type -AssemblyName System.Drawing
+$bmp = New-Object System.Drawing.Bitmap 1,1
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+try { $g.CopyFromScreen($X,$Y,0,0,(New-Object System.Drawing.Size 1,1)) } finally { $g.Dispose() }
+$c = $bmp.GetPixel(0,0)
+$bmp.Dispose()
+return @{ R=$c.R; G=$c.G; B=$c.B }
+}
+function Is-Purple {
+param([int]$X,[int]$Y)
+$c = Get-Pixel $X $Y
+return ($c.B -gt 180 -and $c.R -gt 80 -and $c.R -lt 200 -and $c.G -gt 30 -and $c.G -lt 170 -and $c.B -gt $c.R -and $c.B -gt $c.G)
+}
+function Menu-State {
+$sign = Is-Purple 990 80
+$play = Is-Purple 902 619
+$c1 = Get-Pixel 990 80
+$c2 = Get-Pixel 902 619
+Log "pixel sign_in(990,80)=$($c1.R),$($c1.G),$($c1.B) play(902,619)=$($c2.R),$($c2.G),$($c2.B)"
+if ($sign) { return 'menu' }
+if ($play) { return 'detail' }
+return 'other'
+}
 Add-Type @'
 using System;
 using System.Text;
@@ -139,6 +164,7 @@ public static class RunnerInput {
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+public static void Activate(IntPtr h) { ShowWindow(h, 3); keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero); SetForegroundWindow(h); }
 public static void Click(int x, int y) {
 SetCursorPos(x, y); Thread.Sleep(200);
 mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
