@@ -1,0 +1,21 @@
+name: Apply TVA2 patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Apply patch
+        run: |
+          git config user.name patcher
+          git config user.email patcher@users.noreply.github.com
+          git apply --verbose tools/runner/tva2.patch
+          git add tools/runner/Test-VortexAttach.ps1
+          git commit -m "attach: reorder hook before self-test; add activity + dump_hook_after"
+          git push
