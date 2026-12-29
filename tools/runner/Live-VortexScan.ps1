@@ -242,7 +242,7 @@ $record.hook_meta_end = (Get-Content -LiteralPath $metaEnd -Raw).Trim()
 try { $script:proc.Refresh() } catch {}
 $base = $script:proc.MainModule.BaseAddress.ToInt64()
 $ghex = Read-Hex $script:proc.Id ($base + 0x2321420) 24
-$phex = Read-Hex $script:proc.Id ($base + 0x2329030) 24
+$phex = Read-Hex $script:proc.Id ($base + 0x23ffd00) 24
 $record.guard_end = $ghex
 $record.prop_end = $phex
 Save-Text 'hook_patch_end.txt' "module_base=0x$($base.ToString('x'))`nguard_end=$ghex`nprop_end=$phex"
