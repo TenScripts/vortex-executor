@@ -41,46 +41,6 @@ jobs:
               print('already fixed or pattern not found')
           PY
 
-      - name: Patch dump_hook Xref scan safety
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          p = 'src/dll/vx_bridge.cpp'
-          s = open(p).read()
-          old = '''    // Xref scan.
-    if (g_hook_mod_base) {
-        HMODULE mod = reinterpret_cast<HMODULE>(g_hook_mod_base);
-        size_t msz = 0;
-        // module size from PE headers
-        auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(mod);
-        if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(reinterpret_cast<uint8_t*>(mod) + dos->e_lfanew);
-            msz = nt->OptionalHeader.SizeOfImage;
-        }
-        e += scan_jump_table_xrefs(g_hook_mod_base, msz);
-    }'''
-          new = '''    // Xref scan.
-    if (g_hook_mod_base) {
-        __try {
-            HMODULE mod = reinterpret_cast<HMODULE>(g_hook_mod_base);
-            size_t msz = 0;
-            // module size from PE headers
-            auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(mod);
-            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-                auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(reinterpret_cast<uint8_t*>(mod) + dos->e_lfanew);
-                msz = nt->OptionalHeader.SizeOfImage;
-            }
-            e += scan_jump_table_xrefs(g_hook_mod_base, msz);
-        } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    }'''
-          if old in s:
-              s = s.replace(old, new, 1)
-              open(p, 'w').write(s)
-              print('xref scan wrapped')
-          else:
-              print('pattern not found')
-          PY
-
       - name: Commit fixed vx_bridge back to hook-test
         shell: bash
         run: |
