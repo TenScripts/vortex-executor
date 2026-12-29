@@ -84,8 +84,6 @@ Click-Rel 511 470 "sign-in submit attempt $Attempt"
 Start-Sleep -Seconds 12
 if ($Attempt -eq 1) { Save-Shot '02-after-signin.png' } elseif ($Attempt -eq 2) { Save-Shot '02b-after-signin-retry.png' } else { Save-Shot '03a-after-relogin.png' }
 }
-. (Join-Path $PSScriptRoot 'Live-Util.ps1')
-
 
 function Get-ScreenState {
 $sign = Is-Purple 990 80
