@@ -59,7 +59,7 @@ jobs:
           # Wrap recording block in __try.
           s = open(p).read()
           s = s.replace('    if (g_hook_enabled) {\n', '    if (g_hook_enabled) { __try {\n', 1)
-          s = s.replace('        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    }\n', '        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    } __except (EXCEPTION_EXECUTE_HANDLER) {}\n', 1)
+          s = s.replace('        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    }\n', '        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    } __except (EXCEPTION_EXECUTE_HANDLER) {}\n    }\n', 1)
           open(p, 'w').write(s)
           print('recording guard patched')
 
