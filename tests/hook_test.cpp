@@ -16,6 +16,8 @@ int main() {
     uintptr_t target = reinterpret_cast<uintptr_t>(mem);
     // Fake module base so target == base + 0x2321420, as install_instance_hook expects.
     uintptr_t base = target - 0x2321420;
+    std::fprintf(stderr, "allocated target=0x%llx base=0x%llx\n", (unsigned long long)target, (unsigned long long)base);
+    std::fflush(stderr);
 
     // First 14 bytes are NOPs so the hook's 14-byte trampoline (which
     // clobbers rax while jumping) does not destroy the return value; the
@@ -41,18 +43,26 @@ int main() {
         else { ++fails; std::printf("  FAIL  %s\n", w); }
     };
 
+    std::fprintf(stderr, "before install\n"); std::fflush(stderr);
     bool inst = vxb::install_instance_hook(base);
+    std::fprintf(stderr, "install returned %d\n", inst ? 1 : 0); std::fflush(stderr);
     check(inst, "install_instance_hook");
     vxb::set_instance_hook_enabled(true);
 
+    std::fprintf(stderr, "before first call\n"); std::fflush(stderr);
     long long r1 = fn(reinterpret_cast<void*>(1), reinterpret_cast<void*>(2),
                       reinterpret_cast<void*>(3), reinterpret_cast<void*>(4));
+    std::fprintf(stderr, "first call returned %lld\n", r1); std::fflush(stderr);
+    std::fprintf(stderr, "before second call\n"); std::fflush(stderr);
     long long r2 = fn(reinterpret_cast<void*>(1), reinterpret_cast<void*>(2),
                       reinterpret_cast<void*>(3), reinterpret_cast<void*>(4));
+    std::fprintf(stderr, "second call returned %lld\n", r2); std::fflush(stderr);
     check(r1 == 10, "first call returns 10");
     check(r2 == 10, "second call returns 10");
 
+    std::fprintf(stderr, "before dump_hook\n"); std::fflush(stderr);
     std::string dump = vxb::dump_hook();
+    std::fprintf(stderr, "dump size=%zu\n", dump.size()); std::fflush(stderr);
     check(dump.find("total=2") != std::string::npos, "dump total=2");
     check(dump.find("rdx=0x2") != std::string::npos, "dump contains rdx=0x2");
     check(dump.find("r8=0x3") != std::string::npos, "dump contains r8=0x3");
@@ -60,10 +70,13 @@ int main() {
 
     std::printf("--- dump_hook (excerpt) ---\n%s\n", dump.c_str());
 
+    std::fprintf(stderr, "before uninstall\n"); std::fflush(stderr);
     vxb::set_instance_hook_enabled(false);
     vxb::uninstall_instance_hook();
+    std::fprintf(stderr, "before third call\n"); std::fflush(stderr);
     long long r3 = fn(reinterpret_cast<void*>(1), reinterpret_cast<void*>(2),
                       reinterpret_cast<void*>(3), reinterpret_cast<void*>(4));
+    std::fprintf(stderr, "third call returned %lld\n", r3); std::fflush(stderr);
     check(r3 == 10, "call after uninstall returns 10");
 
     VirtualFree(mem, 0, MEM_RELEASE);
