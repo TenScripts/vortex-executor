@@ -1,0 +1,37 @@
+name: apply-tail
+on:
+  workflow_dispatch:
+jobs:
+  apply:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+      - name: concatenate and decode
+        shell: pwsh
+        run: |
+          $chunks = 0..9 | ForEach-Object { Get-Content "tools/chunk_$_.b64" -Raw }
+          ($chunks -join '') | Set-Content tools/tail.b64 -NoNewline
+          $b64 = Get-Content tools/tail.b64 -Raw
+          [System.IO.File]::WriteAllBytes('tools/tail.bin', [System.Convert]::FromBase64String($b64))
+      - name: apply tail to vx_bridge.cpp
+        shell: pwsh
+        run: |
+          $marker = '// ---- live world instance probe'
+          $content = Get-Content src/dll/vx_bridge.cpp -Raw
+          $idx = $content.IndexOf($marker)
+          if ($idx -lt 0) { throw 'marker not found' }
+          $head = $content.Substring(0, $idx)
+          $tail = [System.IO.File]::ReadAllText('tools/tail.bin')
+          $newContent = $head + $tail
+          [System.IO.File]::WriteAllText('src/dll/vx_bridge.cpp', $newContent)
+          Write-Host "applied, new size: $($newContent.Length)"
+      - name: commit
+        shell: pwsh
+        run: |
+          git config user.email "bot@freebuff.com"
+          git config user.name "Freebuff Bot"
+          git add src/dll/vx_bridge.cpp tools/tail.b64
+          git commit -m "apply v3 tail to vx_bridge.cpp" || echo "nothing to commit"
+          git push origin hook-test
