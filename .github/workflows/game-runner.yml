@@ -112,7 +112,7 @@ jobs:
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest18
+          name: VortexExecutor-win64-hooktest1
           run-id: 52439051615
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
