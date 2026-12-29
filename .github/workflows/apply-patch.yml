@@ -1,0 +1,25 @@
+name: Apply patch file to hook-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch file
+        run: |
+          git config user.name "patcher"
+          git config user.email "patcher@users.noreply.github.com"
+          git apply -p1 --verbose hook_selftest.patch
+          rm -f hook_selftest.patch
+          git add -A
+          git commit -m "dll: hook self test and guard byte capture"
+          git push origin HEAD:hook-test
