@@ -37,6 +37,7 @@ void usage() {
     std::cout << "       VxRun.exe --pid N --enable-hook\n";
     std::cout << "       VxRun.exe --pid N --disable-hook\n";
     std::cout << "       VxRun.exe --pid N --dump-hook\n";
+    std::cout << "       VxRun.exe --pid N --sample-rip\n";
     std::cout << "       VxRun.exe --apply-diag path\n";
 }
 
@@ -60,6 +61,7 @@ int wmain(int argc, wchar_t** argv) {
     bool enable_hook = false;
     bool disable_hook = false;
     bool dump_hook = false;
+    bool sample_rip = false;
     std::wstring apply_diag;
 
     for (int i = 1; i < argc; ++i) {
@@ -94,6 +96,8 @@ int wmain(int argc, wchar_t** argv) {
             disable_hook = true;
         } else if (arg == L"--dump-hook") {
             dump_hook = true;
+        } else if (arg == L"--sample-rip") {
+            sample_rip = true;
         } else if (arg == L"--apply-diag") {
             if (!next(&apply_diag)) { usage(); return 5; }
         } else if (arg == L"--timeout") {
@@ -141,7 +145,7 @@ int wmain(int argc, wchar_t** argv) {
         usage();
         return 5;
     }
-    if (!diag && !dump_lua && !enable_hook && !disable_hook && !dump_hook && script_w.empty() && file.empty()) {
+    if (!diag && !dump_lua && !enable_hook && !disable_hook && !dump_hook && !sample_rip && script_w.empty() && file.empty()) {
         usage();
         return 5;
     }
@@ -246,6 +250,36 @@ int wmain(int argc, wchar_t** argv) {
         Sleep(500);
         std::cout << (enable_hook ? "hook enable requested\n" : "hook disable requested\n");
         return 0;
+    }
+
+    if (sample_rip) {
+        const std::wstring dir = vxipc::dir_for_pid(pid);
+        vxipc::ensure_dir(vxipc::temp_root());
+        vxipc::ensure_dir(dir);
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"rip_histogram.txt"));
+        vxipc::delete_file(vxipc::path_in_dir(dir, L"sample.done"));
+        if (!vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"sample.trigger"), std::to_string(GetTickCount64()))) {
+            std::cerr << "ERROR: cannot write sample trigger\n";
+            return 5;
+        }
+        // 40 samples at 0.5 s is about 20 s; wait up to 90 s.
+        const ULONGLONG start = GetTickCount64();
+        for (;;) {
+            if (vxipc::file_exists(vxipc::path_in_dir(dir, L"sample.done"))) {
+                std::string text;
+                if (vxipc::read_file(vxipc::path_in_dir(dir, L"rip_histogram.txt"), &text, 1024 * 1024)) {
+                    std::fwrite(text.data(), 1, text.size(), stdout);
+                    if (!text.empty() && text.back() != '\n') std::fputc('\n', stdout);
+                    std::fflush(stdout);
+                    return 0;
+                }
+            }
+            if (GetTickCount64() - start > 90000) {
+                std::cerr << "ERROR: timed out after 90 s waiting for rip_histogram.txt\n";
+                return 3;
+            }
+            Sleep(100);
+        }
     }
 
     if (dump_hook) {

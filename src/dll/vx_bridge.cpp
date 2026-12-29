@@ -1224,12 +1224,102 @@ extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* 
     __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// ---------------------------------------------------------------------------
+// Property getter hook (RVA 0x2329030).
+// Prologue (13 bytes): 56 57 53 48 83 ec 60 48 89 d6 48 89 cf
+//   push rsi; push rdi; push rbx; sub rsp,0x60; mov rsi,rdx; mov rdi,rcx
+// ---------------------------------------------------------------------------
+namespace {
+const size_t kPropCap = 4096;
+struct PropEntry {
+    uint64_t instance = 0;
+    uint32_t type_code = 0;
+    uint64_t rdx = 0, r8 = 0;
+};
+PropEntry g_prop_buf[kPropCap] = {};
+volatile LONG g_prop_idx = 0;
+uint64_t g_prop_type_counts[256] = {};
+volatile bool g_prop_enabled = false;
+bool g_prop_installed = false;
+uintptr_t g_prop_mod_base = 0;
+uint8_t g_prop_orig[13] = {};
+void* g_prop_tramp = nullptr;
+uintptr_t g_prop_target = 0;
+
+extern "C" void __fastcall prop_hook_entry(void* instance, void* a2, void* a3, void* a4);
+}
+
+bool install_property_hook(uintptr_t module_base) {
+    if (g_prop_installed) return true;
+    g_prop_mod_base = module_base;
+    g_prop_target = module_base + 0x2329030;
+    memcpy(g_prop_orig, reinterpret_cast<void*>(g_prop_target), 13);
+    g_prop_tramp = VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!g_prop_tramp) return false;
+    uint8_t* p = static_cast<uint8_t*>(g_prop_tramp);
+    memcpy(p, g_prop_orig, 13);
+    // Absolute jmp back to target + 13: 48 b8 imm64 ff e0
+    p[13] = 0x48; p[14] = 0xb8;
+    *reinterpret_cast<uint64_t*>(p + 15) = g_prop_target + 13;
+    p[23] = 0xff; p[24] = 0xe0;
+    DWORD oldp;
+    VirtualProtect(g_prop_tramp, 64, PAGE_EXECUTE_READ, &oldp);
+    VirtualProtect(reinterpret_cast<void*>(g_prop_target), 13, PAGE_EXECUTE_READWRITE, &oldp);
+    uint8_t* q = reinterpret_cast<uint8_t*>(g_prop_target);
+    q[0] = 0x48; q[1] = 0xb8;
+    *reinterpret_cast<uint64_t*>(q + 2) = reinterpret_cast<uint64_t>(prop_hook_entry);
+    q[10] = 0xff; q[11] = 0xe0;
+    q[12] = 0x90;
+    VirtualProtect(reinterpret_cast<void*>(g_prop_target), 13, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_prop_target), 13);
+    g_prop_installed = true;
+    return true;
+}
+
+bool uninstall_property_hook() {
+    if (!g_prop_installed) return true;
+    DWORD oldp;
+    VirtualProtect(reinterpret_cast<void*>(g_prop_target), 13, PAGE_EXECUTE_READWRITE, &oldp);
+    memcpy(reinterpret_cast<void*>(g_prop_target), g_prop_orig, 13);
+    VirtualProtect(reinterpret_cast<void*>(g_prop_target), 13, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_prop_target), 13);
+    g_prop_installed = false;
+    return true;
+}
+
+bool property_hook_installed() { return g_prop_installed; }
+void set_property_hook_enabled(bool on) { g_prop_enabled = on; }
+bool property_hook_enabled() { return g_prop_enabled; }
+
+extern "C" void __fastcall prop_hook_entry(void* instance, void* a2, void* a3, void* a4) {
+    if (g_prop_enabled) { __try {
+        uint32_t tc = 0xFFFFFFFFu;
+        __try { tc = *reinterpret_cast<uint32_t*>(instance); } __except (EXCEPTION_EXECUTE_HANDLER) { tc = 0xFFFFFFFFu; }
+        LONG i = InterlockedIncrement(&g_prop_idx);
+        size_t slot = (static_cast<size_t>(i) - 1) % kPropCap;
+        g_prop_buf[slot].instance = reinterpret_cast<uint64_t>(instance);
+        g_prop_buf[slot].type_code = tc;
+        g_prop_buf[slot].rdx = reinterpret_cast<uint64_t>(a2);
+        g_prop_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);
+        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_prop_type_counts[tc]));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+    typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
+    __try { ((TrampFn)g_prop_tramp)(instance, a2, a3, a4); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 void publish_hook_meta(const std::wstring& dir) {
-    char b[256];
-    std::snprintf(b, sizeof(b), "buf=0x%llx cap=%llu idx_addr=0x%llx counts=0x%llx installed=%d enabled=%d mod=0x%llx\n",
+    char b[512];
+    std::snprintf(b, sizeof(b),
+                  "buf=0x%llx cap=%llu idx_addr=0x%llx counts=0x%llx installed=%d enabled=%d mod=0x%llx\n"
+                  "prop_buf=0x%llx prop_cap=%llu prop_idx_addr=0x%llx prop_installed=%d prop_enabled=%d\n",
                   (unsigned long long)g_hook_buf, (unsigned long long)kHookCap,
                   (unsigned long long)&g_hook_idx, (unsigned long long)g_hook_type_counts,
-                  g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, (unsigned long long)g_hook_mod_base);
+                  g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, (unsigned long long)g_hook_mod_base,
+                  (unsigned long long)g_prop_buf, (unsigned long long)kPropCap,
+                  (unsigned long long)&g_prop_idx,
+                  g_prop_installed ? 1 : 0, g_prop_enabled ? 1 : 0);
     vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_meta.txt"), std::string(b));
 }
 
@@ -1242,6 +1332,22 @@ std::string dump_hook() {
     for (int i = 0; i < 256; ++i) {
         if (g_hook_type_counts[i]) {
             std::snprintf(b, sizeof(b), "  type=%d count=%llu\n", i, (unsigned long long)g_hook_type_counts[i]);
+            e += b;
+        }
+    }
+    // Property getter hook summary and latest up to 10 entries.
+    std::snprintf(b, sizeof(b), "prop_total=%ld\n", g_prop_idx);
+    e += b;
+    {
+        LONG pt = g_prop_idx;
+        LONG pstart = pt - 10;
+        if (pstart < 0) pstart = 0;
+        for (LONG i = pstart; i < pt; ++i) {
+            size_t slot = (static_cast<size_t>(i)) % kPropCap;
+            PropEntry& pe = g_prop_buf[slot];
+            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx\n",
+                          pe.type_code, (unsigned long long)pe.instance,
+                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8);
             e += b;
         }
     }

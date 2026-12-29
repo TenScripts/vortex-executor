@@ -107,6 +107,7 @@ if(WIN32)
   add_library(VxDll SHARED
     src/dll/vxdll.cpp
     src/dll/vx_bridge.cpp
+    src/dll/vx_sampler.cpp
     src/dll/vx_offsets.cpp
   )
   target_include_directories(VxDll PRIVATE src/engine src/dll src/common)

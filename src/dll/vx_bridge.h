@@ -69,4 +69,15 @@ int consume_hook_toggle(const std::wstring& dir);
 // Scan the module for references to the guard jump table (RVA 0x54a1640).
 std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size);
 
+// Property getter hook at module_base + 0x2329030 (rcx=instance, rdx=descriptor, r8=arg3).
+bool install_property_hook(uintptr_t module_base);
+bool uninstall_property_hook();
+bool property_hook_installed();
+void set_property_hook_enabled(bool on);
+bool property_hook_enabled();
+
+// Sample RIP of every thread of this process: samples times, interval_ms apart.
+// Writes <dir>\rip_histogram.txt with the top 40 module RVAs.
+void sample_rip_histogram(const std::wstring& dir, unsigned samples, unsigned interval_ms);
+
 }  // namespace vxb
