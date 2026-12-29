@@ -1160,14 +1160,17 @@ bool install_instance_hook(uintptr_t module_base) {
     g_hook_mod_base = module_base;
     g_hook_target = module_base + 0x2321420;
     memcpy(g_hook_orig, reinterpret_cast<void*>(g_hook_target), 14);
-    // Trampoline: copy 14 original bytes + jmp to target+14.
+    // Trampoline: reproduce the guard prologue with an absolute R8 base.
     g_hook_tramp = VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!g_hook_tramp) return false;
-    memcpy(g_hook_tramp, g_hook_orig, 14);
-    uint8_t* p = static_cast<uint8_t*>(g_hook_tramp) + 14;
-    p[0] = 0x48; p[1] = 0xb8; // mov rax, imm64
-    *reinterpret_cast<uint64_t*>(p + 2) = g_hook_target + 14;
-    p[10] = 0xff; p[11] = 0xe0; // jmp rax
+    uint8_t* p = static_cast<uint8_t*>(g_hook_tramp);
+    p[0] = 0x48; p[1] = 0x83; p[2] = 0xec; p[3] = 0x58;
+    p[4] = 0x48; p[5] = 0x8b; p[6] = 0x01;
+    p[7] = 0x49; p[8] = 0xb8;
+    *reinterpret_cast<uint64_t*>(p + 9) = g_hook_target + 0x3180220;
+    p[17] = 0x49; p[18] = 0x63; p[19] = 0x04; p[20] = 0x80;
+    p[21] = 0x4c; p[22] = 0x01; p[23] = 0xc0;
+    p[24] = 0xff; p[25] = 0xe0;
     DWORD oldp;
     VirtualProtect(g_hook_tramp, 64, PAGE_EXECUTE_READ, &oldp);
     // Patch original 14 bytes with jmp to hook_entry.
