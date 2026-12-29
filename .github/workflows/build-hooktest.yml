@@ -1,1 +1,104 @@
-PLACEHOLDER
+name: Build hook-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows x64 build and tests (hook-test)
+    runs-on: windows-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out executor source
+        uses: actions/checkout@v4
+        with:
+          ref: hook-test
+
+      - name: Restore vx_bridge base
+        shell: bash
+        run: |
+          git show 47725d06a336a28c437950598fb61a40e75df9bf:src/dll/vx_bridge.cpp > src/dll/vx_bridge.cpp
+
+      - name: Patch vx_bridge brace balance
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          p = 'src/dll/vx_bridge.cpp'
+          s = open(p).read()
+          old = '    } __except (EXCEPTION_EXECUTE_HANDLER) {}\n    typedef void (__fastcall *TrampFn)'
+          new = '    } __except (EXCEPTION_EXECUTE_HANDLER) {}\n    }\n    typedef void (__fastcall *TrampFn)'
+          if old in s and new not in s:
+              s = s.replace(old, new, 1)
+              open(p, 'w').write(s)
+              print('brace fixed')
+          else:
+              print('already fixed or pattern not found')
+          PY
+
+      - name: Commit fixed vx_bridge back to hook-test
+        shell: bash
+        run: |
+          git config user.email "lowezz478@gmail.com"
+          git config user.name "fuji4u"
+          git add src/dll/vx_bridge.cpp
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: balance hook_entry braces in vx_bridge"
+            git push origin hook-test
+          else
+            echo "no changes"
+          fi
+
+      - name: Clone Luau 0.665
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'luau-0.665'
+          if (-not (Test-Path $dir)) {
+            git clone --depth 1 --branch 0.665 https://github.com/luau-lang/luau.git $dir
+          }
+          "VX_LUAU_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure with cl
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DVX_LUAU_DIR="$env:VX_LUAU_DIR"
+
+      - name: Build hook_stub_test only
+        shell: pwsh
+        run: |
+          cmake --build build --target hook_stub_test --parallel > build.log 2>&1
+          $ec = $LASTEXITCODE
+          Get-Content build.log | Select-String -Pattern "error|fatal" | Select-Object -First 40 | Out-File build_errors.txt
+          if ($ec -ne 0) { throw "build failed: $ec" }
+
+      - name: Run hook_stub_test
+        shell: pwsh
+        run: |
+          $out = & .\build\bin\hook_stub_test.exe 2>&1
+          $out | Tee-Object -FilePath hook_stub_test.out.txt
+          if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE`n$($out -join "`n")" }
+
+      - name: Publish stub test output
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path hook_stub_test.out.txt)) { "no output" | Out-File hook_stub_test.out.txt }
+          if (-not (Test-Path build_errors.txt)) { "no errors" | Out-File build_errors.txt }
+          git pull --rebase origin hook-test 2>$null
+          git add hook_stub_test.out.txt build_errors.txt
+          git commit -m "ci: stub test output" 2>$null
+          git push origin hook-test 2>$null
+          Write-Host "===BUILD ERRORS==="
+          Get-Content build_errors.txt
+          Write-Host "===STUB TEST==="
+          Get-Content hook_stub_test.out.txt
