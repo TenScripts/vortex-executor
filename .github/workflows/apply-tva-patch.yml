@@ -10,10 +10,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Apply patch
+          fetch-depth: 0
+      - name: Restore original and apply patch
         run: |
           git config user.name patcher
           git config user.email patcher@users.noreply.github.com
+          git checkout 143c3fd0abfa61425ff09c426cacd24ab7dae5d1 -- tools/runner/Test-VortexAttach.ps1
           git apply --verbose tools/runner/tva.patch
           git add tools/runner/Test-VortexAttach.ps1
           git commit -m "attach: trigger hook.self_test and capture hook_patch.txt"
