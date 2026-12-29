@@ -13,9 +13,9 @@ jobs:
       - name: concatenate and decode
         shell: pwsh
         run: |
-          $chunks = 0..2 | ForEach-Object { (Get-Content "tools/vxdll_chunk_$_.b64" -Raw).Trim() }
+          $chunks = 0..2 | ForEach-Object { (Get-Content "tools/vxdll_chunk_$_.b64" -Raw) -replace '\s','' }
           ($chunks -join '') | Set-Content tools/vxdll.b64 -NoNewline
-          $b64 = (Get-Content tools/vxdll.b64 -Raw).Trim()
+          $b64 = (Get-Content tools/vxdll.b64 -Raw) -replace '\s',''
           [System.IO.File]::WriteAllBytes('tools/vxdll.bin', [System.Convert]::FromBase64String($b64))
           $content = [System.IO.File]::ReadAllText('tools/vxdll.bin')
           [System.IO.File]::WriteAllText('src/dll/vxdll.cpp', $content)
