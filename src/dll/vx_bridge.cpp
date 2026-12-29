@@ -1423,7 +1423,7 @@ int consume_hook_toggle(const std::wstring& dir) {
 
 
 
-// ---- live world instance probe v2 ---------------------------------------
+// ---- live world instance probe -------------------------------------------
 namespace {
 bool wp_rpm(uintptr_t addr, void* buf, size_t n) {
     if (!addr || !buf || !n) return false;
@@ -1441,7 +1441,7 @@ bool wp_printable(const uint8_t* p, size_t n) {
     return true;
 }
 bool wp_read_str(uintptr_t ptr, uint64_t len, std::string* text, std::string* hexout) {
-    if (!ptr || ptr < 0x10000 || len == 0 || len > 200) return false;
+    if (!ptr || ptr < 0x10000 || len == 0 || len > 256) return false;
     std::vector<uint8_t> b(static_cast<size_t>(len));
     if (!wp_rpm(ptr, b.data(), b.size())) return false;
     if (!wp_printable(b.data(), b.size())) return false;
@@ -1449,26 +1449,42 @@ bool wp_read_str(uintptr_t ptr, uint64_t len, std::string* text, std::string* he
     *hexout = wp_hex(b.data(), b.size());
     return true;
 }
+bool wp_read_rust_string(uintptr_t base, std::string* text, std::string* hexout, uint64_t* pptr, uint64_t* plen) {
+    uint64_t p = 0, l = 0;
+    if (!wp_rpm(base, &p, 8) || !wp_rpm(base + 8, &l, 8)) return false;
+    if (pptr) *pptr = p;
+    if (plen) *plen = l;
+    return wp_read_str(p, l, text, hexout);
+}
 bool wp_read_class_name(uintptr_t cls, std::string* text, std::string* hexout) {
     if (!cls) return false;
     uint64_t p = 0, l = 0;
     if (!wp_rpm(cls, &p, 8) || !wp_rpm(cls + 8, &l, 8)) return false;
     return wp_read_str(p, l, text, hexout);
 }
-struct WpStr { uint32_t off = 0; uint64_t ptr = 0, len = 0; std::string text, hex; };
-struct WpHit { const char* tname; uintptr_t hit; uintptr_t cls; };
+struct WpHit { int kind; uintptr_t hit; const char* tname; };
+struct WpInst {
+    uintptr_t hit = 0;      // address where class record pointer is stored
+    uintptr_t instance = 0; // hit - 0x98
+    uintptr_t cls = 0;      // class record pointer stored at hit
+    const char* tname = "";
+    std::string clsname, clsname_hex;
+    std::string name, name_hex;
+    uint64_t nameptr = 0, namelen = 0;
+};
 }  // namespace
 
-std::string world_probe(const std::wstring& dir) {
+static std::vector<WpHit> wp_collect_hits(uint64_t* hit_counts, uint64_t* scanned_out, uint64_t* total_out) {
     uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    struct Target { const char* name; uintptr_t va; };
+    struct Target { const char* name; int kind; uintptr_t va; };
     Target targets[] = {
-        {"BasePart", mb + 0x7967c38}, {"Part", mb + 0x795a308},
-        {"MeshPart", mb + 0x78b0030}, {"SpawnLocation", mb + 0x7872f00},
-        {"Seat", mb + 0x79cefe8},
+        {"BasePart", 1, mb + 0x7967c38}, {"Part", 1, mb + 0x795a308},
+        {"MeshPart", 1, mb + 0x78b0030}, {"SpawnLocation", 1, mb + 0x7872f00},
+        {"Seat", 1, mb + 0x79cefe8},
     };
     std::vector<WpHit> hits;
-    uint64_t hit_counts[5] = {0}; uint64_t scanned = 0, total_hits = 0;
+    uint64_t hitc[5] = {0,0,0,0,0};
+    uint64_t scanned = 0, total_hits = 0;
     const uint64_t kCap = 2600000000ULL;
     uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
     while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi))) {
@@ -1487,8 +1503,8 @@ std::string world_probe(const std::wstring& dir) {
                         uint64_t v = 0; std::memcpy(&v, buf.data() + i, 8);
                         for (size_t ti = 0; ti < 5; ++ti) {
                             if (v == targets[ti].va) {
-                                hit_counts[ti]++; total_hits++;
-                                if (hits.size() < 500) hits.push_back({targets[ti].name, base + off + i, targets[ti].va});
+                                hitc[ti]++; total_hits++;
+                                if (hits.size() < 5000) hits.push_back({1, base + off + i, targets[ti].name});
                             }
                         }
                     }
@@ -1499,126 +1515,178 @@ std::string world_probe(const std::wstring& dir) {
         }
         addr = base + rsz;
     }
+    if (hit_counts) for (int i = 0; i < 5; ++i) hit_counts[i] = hitc[i];
+    if (scanned_out) *scanned_out = scanned;
+    if (total_out) *total_out = total_hits;
+    return hits;
+}
+
+static std::vector<WpInst> wp_build_instances(const std::vector<WpHit>& hits) {
+    std::vector<WpInst> out;
+    for (const auto& h : hits) {
+        WpInst c;
+        c.hit = h.hit;
+        c.instance = (h.hit >= 0x98) ? (h.hit - 0x98) : 0;
+        c.tname = h.tname;
+        uint64_t cls = 0;
+        if (wp_rpm(h.hit, &cls, 8)) c.cls = cls;
+        std::string cn, cnh;
+        wp_read_class_name(c.cls, &cn, &cnh);
+        c.clsname = cn; c.clsname_hex = cnh;
+        std::string name, nameh; uint64_t np = 0, nl = 0;
+        if (c.instance && wp_read_rust_string(c.instance, &name, &nameh, &np, &nl)) {
+            c.name = name; c.name_hex = nameh; c.nameptr = np; c.namelen = nl;
+        }
+        out.push_back(c);
+    }
+    std::sort(out.begin(), out.end(), [](const WpInst& a, const WpInst& b) { return a.hit < b.hit; });
+    return out;
+}
+
+std::string world_probe(const std::wstring& dir) {
+    uint64_t hit_counts[5] = {0,0,0,0,0};
+    uint64_t scanned = 0, total_hits = 0;
+    std::vector<WpHit> hits = wp_collect_hits(hit_counts, &scanned, &total_hits);
+    std::vector<WpInst> insts = wp_build_instances(hits);
 
     std::string out; char b[2048];
-    std::snprintf(b, sizeof(b), "world_probe=v2 module_base=0x%llx scanned=0x%llx hits=%llu recorded=%llu target_counts=",
-                  (unsigned long long)mb, (unsigned long long)scanned, (unsigned long long)total_hits, (unsigned long long)hits.size());
+    std::snprintf(b, sizeof(b), "world_probe=v3 module_base=0x%llx scanned=0x%llx hits=%llu recorded=%llu\n",
+                  (unsigned long long)reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)), (unsigned long long)scanned,
+                  (unsigned long long)total_hits, (unsigned long long)insts.size());
     out += b;
-    for (size_t ti = 0; ti < 5; ++ti) { std::snprintf(b, sizeof(b), "%s:%llu ", targets[ti].name, (unsigned long long)hit_counts[ti]); out += b; }
+    out += "target_counts=";
+    const char* names[] = {"BasePart","Part","MeshPart","SpawnLocation","Seat"};
+    for (int i = 0; i < 5; ++i) { std::snprintf(b, sizeof(b), "%s:%llu ", names[i], (unsigned long long)hit_counts[i]); out += b; }
     out += "\n";
 
-    auto scan_strings = [](uintptr_t base, std::vector<WpStr>& outv) {
-        outv.clear();
-        for (uint32_t off = 0; off + 16 <= 0x160; off += 8) {
-            uint64_t p = 0, l = 0;
-            if (!wp_rpm(base + off, &p, 8) || !wp_rpm(base + off + 8, &l, 8)) continue;
-            std::string t, hx;
-            if (wp_read_str(p, l, &t, &hx)) outv.push_back({off, p, l, t, hx});
-        }
-    };
+    // First few instances and class names.
+    out += "\nfirst_instances:\n";
+    size_t shown = 0;
+    for (const auto& c : insts) {
+        if (shown >= 8) break;
+        std::snprintf(b, sizeof(b), "  instance=%s class_hit=%s class_ptr=%s class_name=%s\n",
+                      hex_ptr(reinterpret_cast<void*>(c.instance)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(c.hit)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(c.cls)).c_str(),
+                      c.clsname.empty() ? "(none)" : c.clsname.c_str());
+        out += b;
+        ++shown;
+    }
 
-    uintptr_t sel_ptr = 0, sel_hit = 0, sel_cls = 0;
-    const char* sel_name = "";
-    int printed = 0;
-    std::vector<WpStr> sel_strs;
-    for (const auto& h : hits) {
-        uintptr_t cand = h.hit >= 0x98 ? h.hit - 0x98 : h.hit;
-        std::string cn, cnh;
-        wp_read_class_name(h.cls, &cn, &cnh);
-        std::vector<WpStr> strs;
-        scan_strings(cand, strs);
-        bool realish = false;
-        for (const auto& st : strs) if (st.text.size() >= 1) { realish = true; break; }
-        if (printed < 24 || (realish && std::string(h.tname) == "Part" && sel_ptr == 0)) {
-            std::snprintf(b, sizeof(b), "hit kind=%s hit=0x%llx cand=0x%llx cls=0x%llx class_name=%s class_hex=[%s] nstrings=%llu",
-                          h.tname, (unsigned long long)h.hit, (unsigned long long)cand, (unsigned long long)h.cls,
-                          cn.empty() ? "(none)" : cn.c_str(), cnh.c_str(), (unsigned long long)strs.size());
-            out += b;
-            for (size_t i = 0; i < strs.size() && i < 10; ++i) {
-                std::snprintf(b, sizeof(b), " [off=0x%x ptr=0x%llx len=%llu text=%s hex=%s]",
-                              strs[i].off, (unsigned long long)strs[i].ptr, (unsigned long long)strs[i].len,
-                              strs[i].text.c_str(), strs[i].hex.c_str());
+    // Stride layout: print qwords for first two instances.
+    out += "\nstride_layout (qwords at instance+off, first two instances):\n";
+    for (size_t si = 0; si < 2 && si < insts.size(); ++si) {
+        std::snprintf(b, sizeof(b), "  instance_%llu=%s\n", (unsigned long long)si, hex_ptr(reinterpret_cast<void*>(insts[si].instance)).c_str());
+        out += b;
+        for (size_t off = 0; off < 0x160; off += 8) {
+            uint64_t v = 0;
+            if (wp_rpm(insts[si].instance + off, &v, 8)) {
+                std::snprintf(b, sizeof(b), "    +0x%03llx %s\n", (unsigned long long)off, hex_ptr(reinterpret_cast<void*>(v)).c_str());
+                out += b;
+            } else {
+                std::snprintf(b, sizeof(b), "    +0x%03llx (unreadable)\n", (unsigned long long)off);
                 out += b;
             }
-            out += "\n";
-            printed++;
-        }
-        if (sel_ptr == 0 && realish && std::string(h.tname) == "Part") {
-            sel_ptr = cand; sel_hit = h.hit; sel_cls = h.cls; sel_name = h.tname; sel_strs = strs;
         }
     }
-    out += "\n";
-    if (!sel_ptr) {
-        out += "selected=(none) no readable Part instance\n";
-    } else {
-        std::string sel_cn, sel_cnh;
-        wp_read_class_name(sel_cls, &sel_cn, &sel_cnh);
-        std::snprintf(b, sizeof(b), "selected kind=%s ptr=0x%llx hit=0x%llx class_ptr=0x%llx class_name=%s class_hex=[%s]\n",
-                      sel_name, (unsigned long long)sel_ptr, (unsigned long long)sel_hit,
-                      (unsigned long long)sel_cls, sel_cn.c_str(), sel_cnh.c_str());
+
+    // First 20 part names in a row.
+    out += "\nfirst_20_names:\n";
+    size_t nshown = 0;
+    for (const auto& c : insts) {
+        if (nshown >= 20) break;
+        if (c.name.empty()) continue;
+        std::snprintf(b, sizeof(b), "  %llu instance=%s nameptr=0x%llx namelen=%llu name=%s\n",
+                      (unsigned long long)nshown, hex_ptr(reinterpret_cast<void*>(c.instance)).c_str(),
+                      (unsigned long long)c.nameptr, (unsigned long long)c.namelen, c.name.c_str());
         out += b;
-        out += "name_candidates:";
-        for (const auto& st : sel_strs) {
-            std::snprintf(b, sizeof(b), " [off=0x%x ptr=0x%llx len=%llu text=%s hex=%s]",
-                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
-            out += b;
-        }
-        out += "\n";
-        std::vector<uint8_t> t0(0x180), t1(0x180);
-        bool ok0 = wp_rpm(sel_ptr, t0.data(), t0.size());
-        Sleep(1000);
-        bool ok1 = wp_rpm(sel_ptr, t1.data(), t1.size());
-        bool stable = ok0 && ok1 && t0 == t1;
-        std::snprintf(b, sizeof(b), "stable_full=%d read1_ok=%d read2_ok=%d\n", stable ? 1 : 0, ok0 ? 1 : 0, ok1 ? 1 : 0);
+        ++nshown;
+    }
+
+    // Select first instance with readable Name.
+    WpInst best;
+    bool have = false;
+    for (const auto& c : insts) {
+        if (!c.name.empty()) { best = c; have = true; break; }
+    }
+    if (have) {
+        // Fields.
+        uint64_t v0 = 0, v8 = 0, v98 = 0;
+        wp_rpm(best.instance, &v0, 8);
+        wp_rpm(best.instance + 8, &v8, 8);
+        wp_rpm(best.instance + 0x98, &v98, 8);
+        out += "\nselected:\n";
+        std::snprintf(b, sizeof(b), "  instance=%s class_hit=%s class_ptr=%s class_name=%s\n",
+                      hex_ptr(reinterpret_cast<void*>(best.instance)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(best.hit)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(best.cls)).c_str(),
+                      best.clsname.empty() ? "(none)" : best.clsname.c_str());
         out += b;
-        if (ok0) {
-            out += "dump t0:\n";
-            for (size_t i = 0; i < t0.size(); i += 16) {
-                std::string hx = wp_hex(t0.data() + i, 16);
+        std::snprintf(b, sizeof(b), "  [instance+0x000]=%s\n", hex_ptr(reinterpret_cast<void*>(v0)).c_str()); out += b;
+        std::snprintf(b, sizeof(b), "  [instance+0x008]=%s\n", hex_ptr(reinterpret_cast<void*>(v8)).c_str()); out += b;
+        std::snprintf(b, sizeof(b), "  [instance+0x098]=%s\n", hex_ptr(reinterpret_cast<void*>(v98)).c_str()); out += b;
+        out += "  hex_dump_0x120:\n";
+        uint8_t raw[0x120];
+        if (wp_rpm(best.instance, raw, sizeof(raw))) {
+            for (size_t i = 0; i < sizeof(raw); i += 16) {
+                std::string hx = wp_hex(raw + i, 16);
                 char asc[17];
-                for (size_t j = 0; j < 16; ++j) { uint8_t ch = t0[i + j]; asc[j] = (ch >= 0x20 && ch <= 0x7e) ? static_cast<char>(ch) : '.'; }
+                for (size_t j = 0; j < 16; ++j) { uint8_t ch = raw[i + j]; asc[j] = (ch >= 0x20 && ch <= 0x7e) ? static_cast<char>(ch) : '.'; }
                 asc[16] = 0;
-                std::snprintf(b, sizeof(b), "cand+0x%03llx %s |%s|\n", (unsigned long long)i, hx.c_str(), asc);
+                std::snprintf(b, sizeof(b), "    +0x%03llx %s |%s|\n", (unsigned long long)i, hx.c_str(), asc);
                 out += b;
             }
+        } else {
+            out += "    (unreadable)\n";
         }
-        std::snprintf(b, sizeof(b), "offset_b4_read1=%s\n", ok0 ? wp_hex(t0.data() + 0xb4, 12).c_str() : "(unreadable)");
-        out += b;
-        std::snprintf(b, sizeof(b), "offset_b4_read2=%s\n", ok1 ? wp_hex(t1.data() + 0xb4, 12).c_str() : "(unreadable)");
-        out += b;
-        for (size_t off = 0; off + 12 <= t0.size(); off += 4) {
-            float x = 0, y = 0, z = 0;
-            std::memcpy(&x, t0.data() + off, 4); std::memcpy(&y, t0.data() + off + 4, 4); std::memcpy(&z, t0.data() + off + 8, 4);
-            if (!(x == x) || !(y == y) || !(z == z)) continue;
-            if (x <= 0 || y <= 0 || z <= 0) continue;
-            if (x > 2000 || y > 2000 || z > 2000) continue;
-            std::snprintf(b, sizeof(b), "vec_candidate off=0x%llx bytes=[%s] floats=(%g,%g,%g)\n",
-                          (unsigned long long)off, wp_hex(t0.data() + off, 12).c_str(), x, y, z);
-            out += b;
-        }
-        std::vector<WpStr> s1, s2;
-        scan_strings(sel_ptr, s1);
+
+        // Double read one second apart.
+        std::string n1, nh1, n2, nh2; uint64_t p1 = 0, l1 = 0, p2 = 0, l2 = 0;
+        bool ok1 = wp_read_rust_string(best.instance, &n1, &nh1, &p1, &l1);
         Sleep(1000);
-        scan_strings(sel_ptr, s2);
-        bool sstable = s1.size() == s2.size();
-        for (size_t i = 0; sstable && i < s1.size(); ++i) {
-            if (s1[i].off != s2[i].off || s1[i].ptr != s2[i].ptr || s1[i].len != s2[i].len || s1[i].text != s2[i].text) sstable = false;
-        }
-        std::snprintf(b, sizeof(b), "strings_stable=%d\n", sstable ? 1 : 0);
-        out += b;
-        for (const auto& st : s1) {
-            std::snprintf(b, sizeof(b), "str_read1 off=0x%x ptr=0x%llx len=%llu text=%s hex=%s\n",
-                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
-            out += b;
-        }
-        for (const auto& st : s2) {
-            std::snprintf(b, sizeof(b), "str_read2 off=0x%x ptr=0x%llx len=%llu text=%s hex=%s\n",
-                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
-            out += b;
-        }
+        bool ok2 = wp_read_rust_string(best.instance, &n2, &nh2, &p2, &l2);
+        out += "\ndouble_read:\n";
+        std::snprintf(b, sizeof(b), "  read1 ok=%d nameptr=0x%llx namelen=%llu name=%s name_hex=[%s]\n",
+                      ok1 ? 1 : 0, (unsigned long long)p1, (unsigned long long)l1, n1.c_str(), nh1.c_str()); out += b;
+        std::snprintf(b, sizeof(b), "  read2 ok=%d nameptr=0x%llx namelen=%llu name=%s name_hex=[%s]\n",
+                      ok2 ? 1 : 0, (unsigned long long)p2, (unsigned long long)l2, n2.c_str(), nh2.c_str()); out += b;
+        std::snprintf(b, sizeof(b), "  stable_name=%d\n", (ok1 && ok2 && n1 == n2 && p1 == p2 && l1 == l2) ? 1 : 0); out += b;
+    } else {
+        out += "\nselected=(none) no instance with readable Name\n";
     }
+
     vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"world_probe.txt"), out);
     return out;
+}
+
+std::string dump_parts(const std::wstring& dir) {
+    uint64_t hit_counts[5] = {0,0,0,0,0};
+    uint64_t scanned = 0, total_hits = 0;
+    std::vector<WpHit> hits = wp_collect_hits(hit_counts, &scanned, &total_hits);
+    std::vector<WpInst> insts = wp_build_instances(hits);
+    std::string out; char b[512];
+    std::snprintf(b, sizeof(b), "parts_dump_count=%llu (first 200)\n", (unsigned long long)std::min<size_t>(200, insts.size()));
+    out += b;
+    size_t n = 0;
+    for (const auto& c : insts) {
+        if (n >= 200) break;
+        std::snprintf(b, sizeof(b), "%llu addr=%s class=%s name=%s\n",
+                      (unsigned long long)n,
+                      hex_ptr(reinterpret_cast<void*>(c.instance)).c_str(),
+                      c.clsname.empty() ? "(none)" : c.clsname.c_str(),
+                      c.name.empty() ? "(none)" : c.name.c_str());
+        out += b;
+        ++n;
+    }
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"parts_dump.txt"), out);
+    return out;
+}
+
+bool consume_dump_parts_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"dump_parts.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
 }
 
 
