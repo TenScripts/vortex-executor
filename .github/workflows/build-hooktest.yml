@@ -112,6 +112,29 @@ jobs:
           Get-Content hook_stub_test.out.txt
           if ($code -ne 0) { throw "hook_stub_test failed: $code" }
 
+      - name: Build DLL, injector and GUI
+        shell: pwsh
+        run: cmake --build build --parallel
+
+      - name: Package Windows build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\VortexExecutor | Out-Null
+          Copy-Item build\bin\VxGui.exe, build\bin\VxDll.dll, build\bin\VxInjector.exe, build\bin\VxRun.exe dist\VortexExecutor
+          Copy-Item README.md dist\VortexExecutor -ErrorAction SilentlyContinue
+          Copy-Item docs\OFFSETS_0.12.0.md dist\VortexExecutor -ErrorAction SilentlyContinue
+          Copy-Item tools\runner\VxDiag.cmd, tools\runner\VxDiag.ps1 dist\VortexExecutor -ErrorAction SilentlyContinue
+          Copy-Item tools\runner\test_tree.luau dist\VortexExecutor -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist\VortexExecutor\* -DestinationPath dist\VortexExecutor-win64.zip -Force
+          Get-ChildItem dist\VortexExecutor -File | Select-Object Name, Length | Format-Table
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VortexExecutor-win64-hooktest${{ github.run_number }}
+          path: dist/VortexExecutor-win64.zip
+          if-no-files-found: error
+
       - name: Publish stub test output
         if: always()
         shell: pwsh
