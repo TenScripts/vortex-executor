@@ -28,7 +28,7 @@ int main() {
     const uintptr_t r8 = reinterpret_cast<uintptr_t>(stub) + 0x3180220;
     const uintptr_t base = r8 & ~static_cast<uintptr_t>(0xFFFF);
     void* jt = VirtualAlloc(reinterpret_cast<void*>(base), 256 * 1024,
-                            MEM_COMMIT | MEM_RESERVE | MEM_FIXED, PAGE_READWRITE);
+                            MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     bool table_ok = (jt != nullptr);
     if (table_ok) {
         const int32_t off = static_cast<int32_t>(reinterpret_cast<uintptr_t>(stub) + 23 - r8);
