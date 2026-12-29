@@ -80,4 +80,7 @@ bool property_hook_enabled();
 // Writes <dir>\rip_histogram.txt with the top 40 module RVAs.
 void sample_rip_histogram(const std::wstring& dir, unsigned samples, unsigned interval_ms);
 
+// Scan live process memory for BasePart/class instances and read fields.
+std::string world_probe(const std::wstring& dir);
+
 }  // namespace vxb

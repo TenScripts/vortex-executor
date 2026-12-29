@@ -239,6 +239,12 @@ DWORD WINAPI worker_thread(LPVOID) {
                     result.ok = false;
                     result.output = "[error] could not read request file\n";
                     last_error = "could not read request file";
+                } else if (script.find("-- vx_world_probe") != std::string::npos) {
+                    result.ok = true;
+                    result.output = vxb::world_probe(dir);
+                    result.timed_out = false;
+                    result.elapsed_ms = 0.0;
+                    last_error = "";
                 } else {
                     result = engine.execute(script, "=vortex", 15000);
                     last_error = result.ok ? "" : "script error";
