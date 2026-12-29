@@ -1,0 +1,2 @@
+# No separate dump was taken after the self test in this run.
+# Live-VortexScan.ps1 only performs one dump_hook after the 90s gameplay window.
