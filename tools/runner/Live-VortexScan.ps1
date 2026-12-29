@@ -14,6 +14,22 @@ $runner = Join-Path $BinDir 'VxRun.exe'
 $dll = Join-Path $BinDir 'VxDll.dll'
 $script:proc = $null
 . (Join-Path $PSScriptRoot 'Live-Util.ps1')
+
+function Paste-Text {
+    param([string]$Text)
+    $ok = $false
+    for ($t = 0; $t -lt 5 -and -not $ok; $t++) {
+        try { Set-Clipboard -Value $Text; $ok = $true } catch { Start-Sleep -Milliseconds 200 }
+    }
+    Start-Sleep -Milliseconds 500
+    for ($t = 0; $t -lt 5; $t++) {
+        try { if ((Get-Clipboard -Raw) -eq $Text) { break } } catch {}
+        try { Set-Clipboard -Value $Text } catch {}
+        Start-Sleep -Milliseconds 200
+    }
+    [RunnerInput]::Paste()
+    Start-Sleep -Milliseconds 700
+}
 function Start-Vortex {
 param([string[]]$VArgs=@())
 $p = Start-Process -FilePath $VortexExe -WorkingDirectory (Split-Path -Parent $VortexExe) -ArgumentList $VArgs -PassThru
@@ -44,23 +60,23 @@ function Send-SigninAttempt {
 param([int]$Attempt)
 $ci = Get-ClientInfo
 Log "signin attempt $Attempt rect client_screen=($($ci.Left),$($ci.Top))-($($ci.Right),$($ci.Bottom)) client_size=$($ci.Width)x$($ci.Height)"
+[RunnerInput]::Activate((Get-VortexWin))
+Start-Sleep -Milliseconds 700
 Click-Rel 957 65 "sign-in button attempt $Attempt"
 Start-Sleep -Seconds 6
 Save-Shot "signin-$Attempt-0-form.png"
 Click-Rel 511 354 "username box attempt $Attempt"
-Start-Sleep -Milliseconds 500
+Start-Sleep -Milliseconds 700
 Save-Shot "signin-$Attempt-1-username-focus.png"
-[RunnerInput]::Activate((Get-VortexWin))
-Start-Sleep -Milliseconds 500
 Click-Rel 511 354 "username box refocus attempt $Attempt"
-Start-Sleep -Milliseconds 200
-Paste-Text $env:VORTEX_USER
-Start-Sleep -Milliseconds 900
+Start-Sleep -Milliseconds 500
+Type-Text $env:VORTEX_USER
+Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-2-user-entered.png"
 [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
-Start-Sleep -Milliseconds 500
-Paste-Text $env:VORTEX_PASS
-Start-Sleep -Milliseconds 900
+Start-Sleep -Milliseconds 700
+Type-Text $env:VORTEX_PASS
+Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-3-pass-entered.png"
 if ($Attempt -eq 2) {
 Click-Rel 511 451 'sign-in submit attempt 2'
@@ -72,6 +88,40 @@ Start-Sleep -Seconds 12
 if ($Attempt -eq 1) { Save-Shot '02-after-signin.png' } else { Save-Shot '03a-after-relogin.png' }
 }
 }
+. (Join-Path $PSScriptRoot 'Live-Util.ps1')
+
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public class UniTyper {
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+    [DllImport("user32.dll", SetLastError=true)] static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+    const uint INPUT_KEYBOARD = 1;
+    const uint KEYEVENTF_UNICODE = 0x0004;
+    const uint KEYEVENTF_KEYUP = 0x0002;
+    public static void Type(string text) {
+        foreach (char c in text) {
+            INPUT[] inputs = new INPUT[2];
+            inputs[0].type = INPUT_KEYBOARD;
+            inputs[0].ki.wScan = (ushort)c;
+            inputs[0].ki.dwFlags = KEYEVENTF_UNICODE;
+            inputs[1].type = INPUT_KEYBOARD;
+            inputs[1].ki.wScan = (ushort)c;
+            inputs[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+            SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+            Thread.Sleep(12);
+        }
+    }
+}
+"@
+function Type-Text {
+    param([string]$Text)
+    [UniTyper]::Type($Text)
+    Start-Sleep -Milliseconds 400
+}
+
 function Get-ScreenState {
 $sign = Is-Purple 990 80
 $play = Is-Purple 902 619
@@ -95,18 +145,6 @@ vortex_pid = $null
 injector_exit = $null
 inject_ok = $false
 sample_exit = $null
-hook_enable_exit = $null
-hook_meta = ''
-hook_meta_end = ''
-act_name_size_exit = $null
-act_color_exit = $null
-act_children_exit = $null
-act_walk_exit = $null
-world_part_exit = $null
-dump_hook_exit = $null
-dump_hook_output = ''
-guard_end = ''
-prop_end = ''
 alive_at_end = $false
 note = ''
 }
@@ -285,7 +323,7 @@ Log "ERROR: $($_.Exception.Message)"
 finally {
 try {
 $logsOut = Join-Path $script:resultDir 'vortex-logs'
-if (Test-Path -LiteralPath (Join-Path $appData 'logs')) { Copy-Item -LiteralPath (Join-Path $appData 'logs') -Destination $logsOut -Recurse -Force -GrorAction SilentlyContinue }
+if (Test-Path -LiteralPath (Join-Path $appData 'logs')) { Copy-Item -LiteralPath (Join-Path $appData 'logs') -Destination $logsOut -Recurse -Force -ErrorAction SilentlyContinue }
 if ($script:proc -and $script:proc.Id) {
 $pidDir = Join-Path $ipcRoot "$($script:proc.Id)"
 if (Test-Path -LiteralPath $pidDir) {
