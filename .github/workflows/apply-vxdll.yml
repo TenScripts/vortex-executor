@@ -1,0 +1,30 @@
+name: apply-vxdll
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+      - name: concatenate and decode
+        shell: pwsh
+        run: |
+          $chunks = 0..2 | ForEach-Object { Get-Content "tools/vxdll_chunk_$_.b64" -Raw }
+          ($chunks -join '') | Set-Content tools/vxdll.b64 -NoNewline
+          $b64 = Get-Content tools/vxdll.b64 -Raw
+          [System.IO.File]::WriteAllBytes('tools/vxdll.bin', [System.Convert]::FromBase64String($b64))
+          $content = [System.IO.File]::ReadAllText('tools/vxdll.bin')
+          [System.IO.File]::WriteAllText('src/dll/vxdll.cpp', $content)
+          Write-Host "written, size: $($content.Length)"
+      - name: commit
+        shell: pwsh
+        run: |
+          git config user.email "bot@freebuff.com"
+          git config user.name "Freebuff Bot"
+          git add src/dll/vxdll.cpp tools/vxdll.b64
+          git commit -m "restore vxdll.cpp from chunks" || echo "nothing to commit"
+          git push origin hook-test
