@@ -1,0 +1,46 @@
+name: Apply live world probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Patch runner and push
+        run: |
+          python3 << 'PY'
+          import pathlib
+          p = pathlib.Path('tools/runner/Live-VortexScan.ps1')
+          s = p.read_text(encoding='utf-8-sig')
+          if 'act_world_part.luau' not in s:
+              old = "act_walk_exit = $null\n"
+              assert old in s
+              s = s.replace(old, old + "world_part_exit = $null\n", 1)
+              old2 = "@{ N='walk'; F='act_walk.luau' }\n"
+              assert old2 in s
+              s = s.replace(old2, "@{ N='walk'; F='act_walk.luau' },\n@{ N='world_part'; F='act_world_part.luau' }\n", 1)
+              old3 = "$r = Invoke-Tool -Label (\"act_\" + $a.N) -Exe $runner -ToolArgs @('--pid', \"$($script:proc.Id)\", '--file', $af, '--timeout', '10') -SaveName (\"act_\" + $a.N + \".txt\")\n"
+              assert old3 in s, 'tool invocation line not found'
+              new3 = "$to = '10'\nif ($a.N -eq 'world_part') { $to = '60' }\n$r = Invoke-Tool -Label (\"act_\" + $a.N) -Exe $runner -ToolArgs @('--pid', \"$($script:proc.Id)\", '--file', $af, '--timeout', $to) -SaveName (\"act_\" + $a.N + \".txt\")\n"
+              s = s.replace(old3, new3, 1)
+              old4 = "walk=$($record.act_walk_exit) dump_hook="
+              assert old4 in s, 'summary line not found'
+              s = s.replace(old4, "walk=$($record.act_walk_exit) world_part=$($record.act_world_part_exit) dump_hook=", 1)
+              p.write_text(s, encoding='utf-8-sig', newline='\r\n')
+          q = pathlib.Path('tools/runner/act_world_part.luau')
+          q.write_text('-- vx_world_probe -- read real BasePart instance fields from live process memory\nprint("world_probe_requested")\n', encoding='utf-8', newline='\n')
+          print('runner patched')
+          PY
+          git config user.name "world-probe-bot"
+          git config user.email "world-probe-bot@users.noreply.github.com"
+          git add tools/runner/Live-VortexScan.ps1 tools/runner/act_world_part.luau
+          git commit -m "runner: add world pointer probe activity" || true
+          git push
