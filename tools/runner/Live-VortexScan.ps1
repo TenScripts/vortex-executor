@@ -65,10 +65,12 @@ $record.vortex_pid = $script:proc.Id
 Log 'waiting 20s for the main menu'
 Start-Sleep -Seconds 20
 $h = Get-VortexWin
-[RunnerInput]::ShowWindow($h, 9) | Out-Null
-[RunnerInput]::SetForegroundWindow($h) | Out-Null
+[RunnerInput]::Activate($h)
 Start-Sleep -Milliseconds 700
+Log "activated $((Describe-Window))"
 Save-Shot '01-menu.png'
+$st0 = Menu-State
+Log "menu state before sign-in: $st0"
 $ci = Get-ClientInfo
 Click-Rel ($ci.Width * 0.935) ($ci.Height * 0.06) 'sign-in button'
 Start-Sleep -Seconds 4
@@ -84,10 +86,14 @@ Start-Sleep -Milliseconds 400
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
 Start-Sleep -Seconds 10
 Save-Shot '02-after-signin.png'
-$settings = Join-Path $env:APPDATA 'Vortex\settings.json'
-$settingsSize = 0
-if (Test-Path -LiteralPath $settings) { $settingsSize = (Get-Item -LiteralPath $settings).Length }
-Log "settings.json exists=$(Test-Path -LiteralPath $settings) size=$settingsSize"
+foreach ($sdir in @((Join-Path $env:APPDATA 'Vortex'), (Join-Path $env:LOCALAPPDATA 'Vortex'))) {
+$sf = Join-Path $sdir 'settings.json'
+$ssz = 0
+if (Test-Path -LiteralPath $sf) { $ssz = (Get-Item -LiteralPath $sf).Length }
+Log "settings file $sf exists=$(Test-Path -LiteralPath $sf) size=$ssz"
+}
+$stAfterSignin = Menu-State
+Log "menu state after sign-in attempt: $stAfterSignin"
 Log 'stopping Vortex, then starting with --game using saved sign-in'
 Stop-Vortex
 $script:proc = $null
@@ -95,7 +101,27 @@ Start-Vortex @('--game')
 $record.vortex_pid = $script:proc.Id
 Start-Sleep -Seconds 25
 Save-Shot '03-game-arg.png'
-Log "after --game $((Describe-Window))"
+$stGame = Menu-State
+Log "after --game $((Describe-Window)) state=$stGame"
+if ($stGame -ne 'other') {
+Log "start mode --game state=$stGame; using click fallback"
+$ci = Get-ClientInfo
+if ($stGame -eq 'menu') {
+Click-Rel ($ci.Width * 0.11) ($ci.Height * 0.39) 'first game card'
+Start-Sleep -Seconds 5
+Save-Shot '03b-after-card.png'
+$stGame = Menu-State
+Log "menu state after card click: $stGame"
+}
+if ($stGame -eq 'detail') {
+$ci = Get-ClientInfo
+Click-Rel ($ci.Width * 0.88) ($ci.Height * 0.855) 'play button'
+Start-Sleep -Seconds 35
+Save-Shot '04-after-play.png'
+$stGame = Menu-State
+Log "menu state after play click: $stGame"
+}
+}
 Log 'injecting executor'
 $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($script:proc.Id)", '--dll', $dll, '--wait', '7') -SaveName 'inject.txt'
 $record.injector_exit = $inj.ExitCode
