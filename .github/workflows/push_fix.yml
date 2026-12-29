@@ -1,0 +1,26 @@
+name: Push Fix
+on: push
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix CMakeLists
+        run: |
+          python3 -c "
+          p = 'CMakeLists.txt'
+          s = open(p).read()
+          if 'vx_hook_probe.cpp' not in s:
+              s = s.replace('    src/dll/vx_offsets.cpp\n  )', '    src/dll/vx_offsets.cpp\n    src/dll/vx_hook_probe.cpp\n  )', 1)
+              open(p, 'w').write(s)
+          "
+      - name: Commit and push
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add CMakeLists.txt
+          git commit -m "round2: add vx_hook_probe.cpp to CMakeLists" || true
+          git push
