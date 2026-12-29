@@ -60,6 +60,9 @@ bool uninstall_instance_hook();
 bool instance_hook_installed();
 void set_instance_hook_enabled(bool on);
 bool instance_hook_enabled();
+void* get_guard_tramp();
+// Test helper: override the module base used for the dump_hook xref scan.
+void set_guard_mod_base(uintptr_t base);
 // Write the hook buffer address metadata to <dir>\hook_meta.txt so VxRun can read it.
 void publish_hook_meta(const std::wstring& dir);
 // Format the captured hook entries (counts per type code + up to 200 entries).
@@ -68,5 +71,7 @@ std::string dump_hook();
 int consume_hook_toggle(const std::wstring& dir);
 // Scan the module for references to the guard jump table (RVA 0x54a1640).
 std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size);
+// Run the in-process self-test for the hook mechanism.
+std::string run_self_test_hook();
 
 }  // namespace vxb
