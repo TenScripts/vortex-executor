@@ -17,32 +17,14 @@ jobs:
           fetch-depth: 0
       - name: Modify vxdll.cpp
         run: |
-          python3 << 'PYEOF'
+          python3 -c "
           p = 'src/dll/vxdll.cpp'
           s = open(p).read()
-          if '#include "vx_hook_probe.h"' not in s:
-              s = s.replace('#include "vx_bridge.h"\n', '#include "vx_bridge.h"\n#include "vx_hook_probe.h"\n', 1)
-          old = '''        if (vxb::consume_dump_hook_trigger(dir)) {
-            std::string dump = vxb::dump_hook();
-            vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"dump_hook.txt"), dump);
-        }'''
-          new = old + '''
-
-        // Self-test hook: VxRun writes hook.self_test trigger.
-        {
-            std::wstring st_path = vxicp::path_in_dir(dir, L"hook.self_test");
-            if (vxicp::file_exists(st_path)) {
-                vxicp::delete_file(st_path);
-                std::string out;
-                vxb::hook_self_test(out);
-                vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"hook_self_test.txt"), out);
-            }
-        }'''
-          if 'hook.self_test' not in s:
-              s = s.replace(old, new, 1)
+          if '#include \"vx_hook_probe.h\"' not in s:
+              s = s.replace('#include \"vx_bridge.h\"\n', '#include \"vx_bridge.h\"\n#include \"vx_hook_probe.h\"\n', 1)
           open(p, 'w').write(s)
-          print("Done")
-          PYEOF
+          print('include added' if '#include \"vx_hook_probe.h\"' in s else 'FAILED')
+          "
       - name: Commit and push
         run: |
           git config user.email "bot@example.com"
