@@ -17,5 +17,29 @@ jobs:
           ref: runner-live-test
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
-      - name: Patch
-        run: echo hello
+      - name: Patch vxdll.cpp
+        run: |
+          python3 << 'PYEOF'
+          p = 'src/dll/vxdll.cpp'
+          s = open(p).read()
+          old = '        if (vxb::consume_dump_hook_trigger(dir)) {
+            std::string dump = vxb::dump_hook();
+            vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"dump_hook.txt"), dump);
+        }'
+          new = old + '\n\n        std::wstring st_path = vxicp::path_in_dir(dir, L"hook.self_test");\n        if (vxicp::file_exists(st_path)) {\n            vxicp::delete_file(st_path);\n            std::string out;\n            vxb::hook_self_test(out);\n            vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"hook_self_test.txt"), out);\n        }'
+          if 'hook.self_test' not in s:
+              assert old in s, 'anchor not found'
+              s = s.replace(old, new, 1)
+              open(p, 'w').write(s)
+              print('patched')
+          else:
+              print('already')
+          PYEOF
+      - name: Commit and push
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add src/dll/vxdll.cpp
+          git diff --cached --quiet && echo "no changes" && exit 0
+          git commit -m "round2: add hook.self_test IPC"
+          git push origin HEAD:runner-live-test
