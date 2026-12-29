@@ -1,0 +1,28 @@
+name: Make probe branch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build hook-probe branch from main
+        run: |
+          git config user.name "probe-bot"
+          git config user.email "probe-bot@users.noreply.github.com"
+          git fetch origin runner-live-test main
+          git checkout -B hook-probe origin/main
+          git checkout origin/runner-live-test -- src/dll/vx_hook_probe.h src/dll/vx_hook_probe.cpp src/dll/vxdll.cpp CMakeLists.txt .github/workflows/game-runner.yml
+          git status --short
+          git add -A
+          git commit -m "probe: hook self test on clean main build" || echo "no changes"
+          git push -f origin hook-probe
