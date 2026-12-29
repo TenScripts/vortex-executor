@@ -1,0 +1,155 @@
+ }
+    $env:WGPU_BACKEND = 'dx12'
+    $env:WGPU_FORCE_FALLBACK_ADAPTER = '1'
+    $env:WGPU_POWER_PREF = 'low'
+
+    $stdout = Join-Path $resultDir 'vortex-stdout.txt'
+    $stderr = Join-Path $resultDir 'vortex-stderr.txt'
+    $process = Start-Process -FilePath $VortexExe -WorkingDirectory (Split-Path -Parent $VortexExe) -PassThru `
+        -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+    $record.vortex_pid = $process.Id
+    Log "started Vortex PID $($process.Id)"
+
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        try { $process.Refresh() } catch {}
+        if ($process.HasExited) { break }
+        if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $record.window_seen = $true; break }
+    }
+    if (-not $record.window_seen) { throw 'Vortex did not open a window within 45s' }
+    Log 'window seen; waiting 20s for the main menu'
+    Start-Sleep -Seconds 20
+    Save-Shot -Name '01-menu.png' | Out-Null
+
+    Add-Type -AssemblyName System.Windows.Forms
+    [RunnerInput]::ShowWindow($process.MainWindowHandle, 9) | Out-Null
+    [RunnerInput]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
+    Start-Sleep -Milliseconds 700
+
+    Log 'action: click Sign in at window right edge'
+    $rect = Get-WindowRect
+    [RunnerInput]::Click(($rect.Right - 72), ($rect.Top + 73))
+    Log "clicked Sign in screen=($($rect.Right - 72),$($rect.Top + 73))"
+    Start-Sleep -Seconds 6
+    Save-Shot -Name '02-after-signin-click.png' | Out-Null
+
+    Log 'action: fill login form with clipboard paste'
+    # Click a likely username field near the top-center of the modal.
+    $w = $rect.Right - $rect.Left
+    $h = $rect.Bottom - $rect.Top
+    Click-Rel ($w * 0.5) ($h * 0.38)
+    Start-Sleep -Milliseconds 400
+    Paste-Text $env:VORTEX_USER
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+    Start-Sleep -Milliseconds 400
+    Paste-Text $env:VORTEX_PASS
+    Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    Start-Sleep -Seconds 12
+    Save-Shot -Name '03-after-login.png' | Out-Null
+    $record.signed_in = $true
+
+    Log 'action: click first game card'
+    Click-Rel 120 300
+    Start-Sleep -Seconds 6
+    Save-Shot -Name '04-after-card-click.png' | Out-Null
+
+    Log 'action: scroll detail and attempt join'
+    [RunnerInput]::Wheel(-120, 8)
+    Start-Sleep -Seconds 2
+    # Try an Enter key and a click near the bottom-right of the detail page.
+    [RunnerInput]::Key(0x0D)
+    Start-Sleep -Seconds 2
+    $rect = Get-WindowRect
+    $w = $rect.Right - $rect.Left
+    $h = $rect.Bottom - $rect.Top
+    Click-Rel ($w - 150) ($h - 90)
+    Start-Sleep -Seconds 2
+    Click-Rel ($w * 0.5) ($h - 90)
+    Start-Sleep -Seconds 2
+    Save-Shot -Name '05-after-join-attempt.png' | Out-Null
+
+    Log 'waiting 35s for the game world to load'
+    Start-Sleep -Seconds 35
+    Save-Shot -Name '06-world-loaded.png' | Out-Null
+    try { $process.Refresh(); $record.joined_game = (-not $process.HasExited) } catch { $record.joined_game = $false }
+    if ($process.HasExited) { throw "Vortex exited before injection (exit=$($process.ExitCode))" }
+
+    Log 'action: inject build-149'
+    $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($process.Id)", '--dll', $dll, '--wait', '7') -TimeoutSec 60
+    $record.injector_exit = $inj.ExitCode
+    $record.inject_ok = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
+    Save-Shot -Name '07-after-inject.png' | Out-Null
+    if (-not $record.inject_ok) { throw 'injection did not report INJECT_OK' }
+
+    Start-Sleep -Seconds 2
+    Log 'action: run diag'
+    $diagTool = Invoke-Tool -Label 'diag' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--diag') -TimeoutSec 300
+    $record.diag_exit = $diagTool.ExitCode
+
+    $diagFile = Join-Path $ipcRoot "$($process.Id)\diag.txt"
+    Log "waiting for diag file: $diagFile"
+    $diagDeadline = (Get-Date).AddSeconds(180)
+    while ((Get-Date) -lt $diagDeadline -and -not (Test-Path -LiteralPath $diagFile)) {
+        Start-Sleep -Seconds 3
+    }
+    if (Test-Path -LiteralPath $diagFile) {
+        $destDiag = Join-Path $resultDir 'diag.txt'
+        Copy-Item -LiteralPath $diagFile -Destination $destDiag -Force
+        $record.diag_file = $destDiag
+        Log '===== diag.txt ====='
+        Get-Content -LiteralPath $diagFile | ForEach-Object { Log $_ }
+        Log '===== end diag.txt ====='
+    }
+    $diagProgress = Join-Path $ipcRoot "$($process.Id)\diag.progress"
+    if (Test-Path -LiteralPath $diagProgress) {
+        $destProgress = Join-Path $resultDir 'diag.progress'
+        Copy-Item -LiteralPath $diagProgress -Destination $destProgress -Force
+        Log '===== diag.progress ====='
+        Get-Content -LiteralPath $diagProgress | ForEach-Object { Log $_ }
+        Log '===== end diag.progress ====='
+    }
+    else {
+        Log 'diag.txt did not appear'
+    }
+
+    Log 'action: run test_tree.luau'
+    $treeTool = Invoke-Tool -Label 'test_tree' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--file', $testTree) -TimeoutSec 120
+    $record.test_tree_exit = $treeTool.ExitCode
+    $record.test_tree_output = $treeTool.Text
+    $treeDest = Join-Path $resultDir 'test_tree_output.txt'
+    $treeTool.Text | Set-Content -Path $treeDest -Encoding utf8
+    Log '===== test_tree output saved ====='
+
+    Log 'action: enable instance hook'
+    $enableTool = Invoke-Tool -Label 'enable_hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook') -TimeoutSec 60
+    $record.hook_enable_exit = $enableTool.ExitCode
+    Log "hook enable exit=$($enableTool.ExitCode)"
+
+    # Copy hook_meta.txt immediately after enable (has byte dumps)
+    $hookMetaFile = Join-Path $ipcRoot "$($process.Id)\hook_meta.txt"
+    $metaDeadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $metaDeadline -and -not (Test-Path -LiteralPath $hookMetaFile)) {
+        Start-Sleep -Seconds 2
+    }
+    if (Test-Path -LiteralPath $hookMetaFile) {
+        Copy-Item -LiteralPath $hookMetaFile -Destination (Join-Path $resultDir 'hook_meta.txt') -Force
+        Log '===== hook_meta.txt (after enable) ====='
+        Get-Content -LiteralPath $hookMetaFile | ForEach-Object { Log $_ }
+        Log '===== end hook_meta.txt ====='
+    }
+
+    # Self-test: trigger hook.self_test and wait for result
+    $selfTestTrigger = Join-Path $ipcRoot "$($process.Id)\hook.self_test"
+    '1' | Set-Content -Path $selfTestTrigger -Encoding utf8
+    $selfTestFile = Join-Path $ipcRoot "$($process.Id)\hook.self_test.txt"
+    $stDeadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $stDeadline -and -not (Test-Path -LiteralPath $selfTestFile)) {
+        Start-Sleep -Seconds 2
+    }
+    if (Test-Path -LiteralPath $selfTestFile) {
+        Copy-Item -LiteralPath $selfTestFile -Destination (Join-Path $resultDir 'hook.self_test.txt') -Force
+        Log '===== hook.self_test.txt ====='
+        Get-Content -LiteralP
