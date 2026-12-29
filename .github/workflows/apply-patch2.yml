@@ -1,0 +1,25 @@
+name: Apply patch2 file to hook-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch file
+        run: |
+          git config user.name "patcher"
+          git config user.email "patcher@users.noreply.github.com"
+          git apply -p1 --verbose hook_selftest2.patch
+          rm -f hook_selftest2.patch hook_selftest.patch
+          git add -A
+          git commit -m "dll: fix C2712 in hook self test"
+          git push origin HEAD:hook-test
