@@ -73,6 +73,10 @@ void sample_once(std::map<uintptr_t, uint64_t>& counts, uint64_t& total) {
     CloseHandle(snap);
 
     for (auto& tc : threads) {
+        if (tc.tid == GetCurrentThreadId()) {
+            CloseHandle(tc.handle);
+            continue;
+        }
         if (SuspendThread(tc.handle) == static_cast<DWORD>(-1)) {
             CloseHandle(tc.handle);
             continue;
