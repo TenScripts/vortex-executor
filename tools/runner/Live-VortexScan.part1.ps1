@@ -17,6 +17,11 @@ $script:proc = $null
 
 function Paste-Text {
     param([string]$Text)
+    $h = Get-VortexWin
+    [RunnerInput]::Activate($h)
+    Start-Sleep -Milliseconds 150
+    [RunnerInput]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 150
     $ok = $false
     for ($t = 0; $t -lt 5 -and -not $ok; $t++) {
         try { Set-Clipboard -Value $Text; $ok = $true } catch { Start-Sleep -Milliseconds 200 }
@@ -28,7 +33,7 @@ function Paste-Text {
         Start-Sleep -Milliseconds 200
     }
     [RunnerInput]::Paste()
-    Start-Sleep -Milliseconds 700
+    Start-Sleep -Milliseconds 900
 }
 function Start-Vortex {
 param([string[]]$VArgs=@())
@@ -73,20 +78,15 @@ Save-Shot "signin-$Attempt-1-username-focus.png"
 Paste-Text $env:VORTEX_USER
 Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-2-user-entered.png"
-[System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+Click-Rel 511 410 "password box attempt $Attempt"
 Start-Sleep -Milliseconds 700
+Save-Shot "signin-$Attempt-2b-password-focus.png"
 Paste-Text $env:VORTEX_PASS
 Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-3-pass-entered.png"
-if ($Attempt -eq 2) {
-Click-Rel 511 451 'sign-in submit attempt 2'
+Click-Rel 511 470 "sign-in submit attempt $Attempt"
 Start-Sleep -Seconds 12
-Save-Shot '02b-after-signin-retry.png'
-} else {
-[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-Start-Sleep -Seconds 12
-if ($Attempt -eq 1) { Save-Shot '02-after-signin.png' } else { Save-Shot '03a-after-relogin.png' }
-}
+if ($Attempt -eq 1) { Save-Shot '02-after-signin.png' } elseif ($Attempt -eq 2) { Save-Shot '02b-after-signin-retry.png' } else { Save-Shot '03a-after-relogin.png' }
 }
 . (Join-Path $PSScriptRoot 'Live-Util.ps1')
 
@@ -109,9 +109,4 @@ return 'world'
 }
 Set-Content -Path $script:report -Value "Vortex live scan - $((Get-Date).ToUniversalTime().ToString('o'))" -Encoding utf8
 $record = [ordered]@{
-started_at = (Get-Date).ToUniversalTime().ToString('o')
-vortex_pid = $null
-injector_exit = $null
-inject_ok = $false
-sample_exit = $null
-alive_at_end = $false
+started_at = (Get-Date).ToUniversalTime().ToString

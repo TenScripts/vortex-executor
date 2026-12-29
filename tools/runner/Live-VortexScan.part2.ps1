@@ -1,3 +1,9 @@
+('o')
+vortex_pid = $null
+injector_exit = $null
+inject_ok = $false
+sample_exit = $null
+alive_at_end = $false
 note = ''
 }
 try {
@@ -105,5 +111,4 @@ Log 'world state checked; continuing'
 Log 'injecting executor'
 $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($script:proc.Id)", '--dll', $dll, '--wait', '7') -SaveName 'inject.txt'
 $record.injector_exit = $inj.ExitCode
-$record.inject_ok = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
-if (-not $record.inject_ok) { throw 'injection did not report INJECT_OK' }
+$record.inject_ok = ($inj.ExitCode -eq 0
