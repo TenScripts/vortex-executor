@@ -2,6 +2,8 @@ cmake_minimum_required(VERSION 3.20)
 
 project(VortexExecutor VERSION 0.1.0 LANGUAGES CXX)
 
+enable_testing()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -90,6 +92,17 @@ target_link_libraries(vx_bridge_chain_test PRIVATE vx_engine)
 if(MSVC)
   target_compile_options(vx_bridge_chain_test PRIVATE /W3 /utf-8)
 endif()
+
+# Instance-hook test: installs the guard hook on a small executable stub in this
+# process, checks that two calls produce two records with the right arguments,
+# and that the trampoline keeps the stub callable after uninstall.
+add_executable(vx_hook_test tests/hook_test.cpp src/dll/vx_bridge.cpp)
+target_include_directories(vx_hook_test PRIVATE src/engine src/dll src/common)
+target_compile_definitions(vx_hook_test PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
+if(MSVC)
+  target_compile_options(vx_hook_test PRIVATE /W3 /utf-8)
+endif()
+add_test(NAME vx_hook_test COMMAND vx_hook_test)
 
 # ---------------------------------------------------------------------------
 # Windows components
