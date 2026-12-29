@@ -56,6 +56,7 @@ bool consume_dump_hook_trigger(const std::wstring& dir);
 
 // Hook the instance-access guard at module_base + 0x2321420.  Returns true on success.
 bool install_instance_hook(uintptr_t module_base);
+bool install_instance_hook_at(uintptr_t target);
 bool uninstall_instance_hook();
 bool instance_hook_installed();
 void set_instance_hook_enabled(bool on);
