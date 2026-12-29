@@ -44,10 +44,10 @@ function Send-SigninAttempt {
 param([int]$Attempt)
 $ci = Get-ClientInfo
 Log "signin attempt $Attempt rect client_screen=($($ci.Left),$($ci.Top))-($($ci.Right),$($ci.Bottom)) client_size=$($ci.Width)x$($ci.Height)"
-Click-Rel ($ci.Width * 0.935) ($ci.Height * 0.06) "sign-in button attempt $Attempt"
+Click-Rel 957 65 "sign-in button attempt $Attempt"
 Start-Sleep -Seconds 6
 Save-Shot "signin-$Attempt-0-form.png"
-Click-Rel 511 331 "username box attempt $Attempt"
+Click-Rel 511 354 "username box attempt $Attempt"
 Start-Sleep -Milliseconds 500
 Save-Shot "signin-$Attempt-1-username-focus.png"
 [RunnerInput]::SetForegroundWindow((Get-VortexWin)) | Out-Null
@@ -182,7 +182,27 @@ $stGame = Get-ScreenState
 Log "menu state after play click: $stGame"
 }
 }
-if ($stGame -ne 'world') { throw "world not loaded: menu state=$stGame after game path" }
+if ($stGame -ne 'world') {
+Log "world not loaded after first attempt (state=$stGame); screenshot and retry card + Play once"
+Save-Shot 'world-load-retry-before.png'
+$ci = Get-ClientInfo
+if ($stGame -eq 'menu' -or $stGame -eq 'menu-signedin') {
+Click-Rel ($ci.Width * 0.11) ($ci.Height * 0.39) 'retry first game card'
+Start-Sleep -Seconds 5
+Save-Shot 'world-load-retry-card.png'
+$stGame = Get-ScreenState
+Log "menu state after retry card click: $stGame"
+}
+if ($stGame -eq 'detail') {
+$ci = Get-ClientInfo
+Click-Rel ($ci.Width * 0.88) ($ci.Height * 0.855) 'retry play button'
+Start-Sleep -Seconds 50
+Save-Shot 'world-load-retry-play.png'
+$stGame = Get-ScreenState
+Log "menu state after retry play click: $stGame"
+}
+}
+if ($stGame -ne 'world') { throw "world not loaded: menu state=$stGame after game path (retry exhausted)" }
 Start-Sleep -Seconds 3
 Save-Shot '04-world-confirm.png'
 $stConfirm = Get-ScreenState
