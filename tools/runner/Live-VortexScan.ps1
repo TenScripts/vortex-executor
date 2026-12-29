@@ -30,6 +30,50 @@ if (-not $found) { throw 'Vortex did not open a window within 45s' }
 Start-Sleep -Seconds 1
 Log "started PID $($p.Id) args='$($VArgs -join ' ')' $((Describe-Window))"
 }
+function Get-SettingsInfo {
+$lines = @()
+$found = $false
+foreach ($sdir in @((Join-Path $env:APPDATA 'Vortex'), (Join-Path $env:LOCALAPPDATA 'Vortex'))) {
+$sf = Join-Path $sdir 'settings.json'
+$sz = 0
+if (Test-Path -LiteralPath $sf) { $sz = (Get-Item -LiteralPath $sf).Length; $found = $true }
+$lines += "exists=$(Test-Path -LiteralPath $sf) size=$sz path=$sf"
+if (-not (Test-Path -LiteralPath $sf) -and (Test-Path -LiteralPath $sdir)) {
+$nested = @(Get-ChildItem -LiteralPath $sdir -Filter 'settings.json' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 5)
+foreach ($nf in $nested) { $lines += "nested_exists=true size=$($nf.Length) path=$($nf.FullName)"; $found = $true }
+}
+}
+return @{ Lines = $lines; Exists = $found }
+}
+function Send-SigninAttempt {
+param([int]$Attempt)
+$ci = Get-ClientInfo
+Log "signin attempt $Attempt rect client_screen=($($ci.Left),$($ci.Top))-($($ci.Right),$($ci.Bottom)) client_size=$($ci.Width)x$($ci.Height)"
+Click-Rel ($ci.Width * 0.935) ($ci.Height * 0.06) "sign-in button attempt $Attempt"
+Start-Sleep -Seconds 6
+Save-Shot "signin-$Attempt-0-form.png"
+Click-Rel 511 331 "username box attempt $Attempt"
+Start-Sleep -Milliseconds 500
+Save-Shot "signin-$Attempt-1-username-focus.png"
+[RunnerInput]::SetForegroundWindow((Get-VortexWin)) | Out-Null
+Paste-Text $env:VORTEX_USER
+Start-Sleep -Milliseconds 600
+Save-Shot "signin-$Attempt-2-user-entered.png"
+[System.Windows.Forms.SendKeys]::SendWait('{TAB}')
+Start-Sleep -Milliseconds 500
+Paste-Text $env:VORTEX_PASS
+Start-Sleep -Milliseconds 600
+Save-Shot "signin-$Attempt-3-pass-entered.png"
+if ($Attempt -eq 1) {
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep -Seconds 12
+Save-Shot '02-after-signin.png'
+} else {
+Click-Rel 511 451 'sign-in submit attempt 2'
+Start-Sleep -Seconds 12
+Save-Shot '02b-after-signin-retry.png'
+}
+}
 Set-Content -Path $script:report -Value "Vortex live scan - $((Get-Date).ToUniversalTime().ToString('o'))" -Encoding utf8
 $record = [ordered]@{
 started_at = (Get-Date).ToUniversalTime().ToString('o')
@@ -53,6 +97,9 @@ note = ''
 }
 try {
 if (-not (Test-Path -LiteralPath $VortexExe)) { throw "Vortex.exe not found: $VortexExe" }
+if ([string]::IsNullOrWhiteSpace($env:VORTEX_USER)) { throw 'VORTEX_USER is not set' }
+if ([string]::IsNullOrWhiteSpace($env:VORTEX_PASS)) { throw 'VORTEX_PASS is not set' }
+Log "credential lengths user=$($env:VORTEX_USER.Length) pass=$($env:VORTEX_PASS.Length)"
 Stop-Vortex
 if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue }
 if (Test-Path -LiteralPath $ipcRoot) { Remove-Item -LiteralPath $ipcRoot -Recurse -Force -ErrorAction SilentlyContinue }
@@ -71,29 +118,23 @@ Log "activated $((Describe-Window))"
 Save-Shot '01-menu.png'
 $st0 = Menu-State
 Log "menu state before sign-in: $st0"
-$ci = Get-ClientInfo
-Click-Rel ($ci.Width * 0.935) ($ci.Height * 0.06) 'sign-in button'
-Start-Sleep -Seconds 4
-$ci = Get-ClientInfo
-Click-Rel ($ci.Width * 0.5) ($ci.Height * 0.38) 'login name field'
-Start-Sleep -Milliseconds 400
-Paste-Text $env:VORTEX_USER
-Start-Sleep -Milliseconds 300
-[System.Windows.Forms.SendKeys]::SendWait('{TAB}')
-Start-Sleep -Milliseconds 400
-Paste-Text $env:VORTEX_PASS
-Start-Sleep -Milliseconds 400
-[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-Start-Sleep -Seconds 10
-Save-Shot '02-after-signin.png'
-foreach ($sdir in @((Join-Path $env:APPDATA 'Vortex'), (Join-Path $env:LOCALAPPDATA 'Vortex'))) {
-$sf = Join-Path $sdir 'settings.json'
-$ssz = 0
-if (Test-Path -LiteralPath $sf) { $ssz = (Get-Item -LiteralPath $sf).Length }
-Log "settings file $sf exists=$(Test-Path -LiteralPath $sf) size=$ssz"
+$signed = $false
+for ($i = 1; $i -le 2; $i++) {
+if ($i -gt 1) {
+Log 'sign-in not confirmed; closing form and retrying once'
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+Start-Sleep -Seconds 1
+Save-Shot 'signin-retry-reset.png'
 }
+Send-SigninAttempt $i
+$si = Get-SettingsInfo
+foreach ($l in $si.Lines) { Log "settings $l" }
 $stAfterSignin = Menu-State
-Log "menu state after sign-in attempt: $stAfterSignin"
+Log "menu state after sign-in attempt $i : $stAfterSignin"
+if ($si.Exists) { $signed = $true; break }
+}
+if (-not $signed) { throw 'sign-in not confirmed: settings.json missing after 2 attempts; stopping before game path' }
+Log 'SIGNED_IN_CONFIRMED settings.json exists'
 Log 'stopping Vortex, then starting with --game using saved sign-in'
 Stop-Vortex
 $script:proc = $null
@@ -122,6 +163,8 @@ $stGame = Menu-State
 Log "menu state after play click: $stGame"
 }
 }
+if ($stGame -ne 'other') { throw "world not loaded: menu state=$stGame after game path" }
+Log 'world state check: no menu/detail/sign-in pixel found; continuing'
 Log 'injecting executor'
 $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($script:proc.Id)", '--dll', $dll, '--wait', '7') -SaveName 'inject.txt'
 $record.injector_exit = $inj.ExitCode
