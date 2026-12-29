@@ -21,9 +21,9 @@ jobs:
           patch -p1 -F3 < /tmp/all.patch || true
           rm -f src/dll/vxdll.cpp.orig src/dll/vxdll.cpp.rej
           git checkout HEAD -- src/dll/vxdll.cpp
-          git apply -p1 --verbose .github/h2_d.b64
+          python3 .github/fix_vxdll.py
           sed -i 's/uints0_t/uint32_t/g' src/dll/vx_bridge.cpp
-          rm -f .github/h2_0.b64 .github/h2_1.b64 .github/h2_2.b64 .github/h2_3.b64 .github/h2_d.b64
+          rm -f .github/h2_0.b64 .github/h2_1.b64 .github/h2_2.b64 .github/h2_3.b64 .github/h2_d.b64 .github/fix_vxdll.py
           git config user.name patcher
           git config user.email patcher@users.noreply.github.com
           git add -A
