@@ -185,8 +185,8 @@ Start-Sleep -Seconds 20
 Log 'action: run RIP sampler (40 samples at 0.5s)'
 $sample = Invoke-Tool -Label 'sample_rip' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--sample-rip')
 $record.sample_exit = $sample.ExitCode
-$sample.FileDest = Join-Path $resultDir 'rip_histogram.txt'
-$sample.Text | Set-Content -Path $sample.FileDest -Encoding utf8
+$sampleDest = Join-Path $resultDir 'rip_histogram.txt'
+$sample.Text | Set-Content -Path $sampleDest -Encoding utf8
 $sampleIpc = Join-Path $ipcRoot "$($process.Id)\rip_histogram.txt"
 if (Test-Path -LiteralPath $sampleIpc) { Copy-Item -LiteralPath $sampleIpc -Destination (Join-Path $resultDir 'rip_histogram_ipc.txt') -Force }
 Log '===== rip_histogram saved ====='
