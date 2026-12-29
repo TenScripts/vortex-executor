@@ -19,7 +19,7 @@ jobs:
           ref: hook-test
 
       - name: Patch vx_bridge trampoline and push to hook-test
-        shell: pwsh
+        shell: bash
         run: |
           python3 - <<'PY'
           p = 'src/dll/vx_bridge.cpp'
@@ -58,13 +58,13 @@ jobs:
           PY
           git config user.email "lowezz478@gmail.com"
           git config user.name "fuji4u"
-          if (-not (git diff --quiet)) {
+          if ! git diff --quiet; then
             git add src/dll/vx_bridge.cpp
             git commit -m "fix: rebuild trampoline with absolute R8 base"
             git push origin hook-test
-          } else {
-            Write-Host "no changes to commit"
-          }
+          else
+            echo "no changes to commit"
+          fi
 
       - name: Clone Luau 0.665
         shell: pwsh
