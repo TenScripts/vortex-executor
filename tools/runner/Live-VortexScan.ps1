@@ -32,17 +32,13 @@ Log "started PID $($p.Id) args='$($VArgs -join ' ')' $((Describe-Window))"
 }
 function Get-SettingsInfo {
 $lines = @()
-$found = $false
 foreach ($sdir in @((Join-Path $env:APPDATA 'Vortex'), (Join-Path $env:LOCALAPPDATA 'Vortex'))) {
-if (-not (Test-Path -LiteralPath $sdir)) { $lines += "dir_exists=false path=$sdir"; continue }
 foreach ($fn in @('settings.json', 'session.json')) {
 $sf = Join-Path $sdir $fn
-if (Test-Path -LiteralPath $sf) { $lines += "exists=true size=$((Get-Item -LiteralPath $sf).Length) path=$sf"; $found = $true }
-$nested = @(Get-ChildItem -LiteralPath $sdir -Filter $fn -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 3)
-foreach ($nf in $nested) { if ($nf.FullName -ne $sf) { $lines += "nested_exists=true size=$($nf.Length) path=$($nf.FullName)"; $found = $true } }
+if (Test-Path -LiteralPath $sf) { $lines += "exists=true size=$((Get-Item -LiteralPath $sf).Length) path=$sf" } else { $lines += "exists=false path=$sf" }
 }
 }
-return @{ Lines = $lines; Exists = $found }
+return @{ Lines = $lines }
 }
 function Send-SigninAttempt {
 param([int]$Attempt)
@@ -83,13 +79,10 @@ $isHead = ($head.R -gt 150 -and $head.G -gt 150 -and $head.B -gt 170)
 $av = (Get-Pixel 859 68)
 $isAv = ($av.R -gt 150 -and $av.G -gt 150 -and $av.B -gt 170)
 Log "screen_pixels sign=$sign play=$play logo=$isLogo head=$isHead avatar=$isAv"
-if ($isLogo) {
 if ($sign) { return 'menu' }
 if ($play) { return 'detail' }
-if ($isAv) { return 'menu-signedin' }
-if ($isHead) { return 'menu' }
-return 'ui'
-}
+if ($isLogo -and $isAv) { return 'menu-signedin' }
+if ($isLogo -and $isHead) { return 'menu' }
 return 'world'
 }
 Set-Content -Path $script:report -Value "Vortex live scan - $((Get-Date).ToUniversalTime().ToString('o'))" -Encoding utf8
@@ -189,7 +182,12 @@ Log "menu state after play click: $stGame"
 }
 }
 if ($stGame -ne 'world') { throw "world not loaded: menu state=$stGame after game path" }
-Log 'world state check: no UI pixel found; continuing'
+Start-Sleep -Seconds 3
+Save-Shot '04-world-confirm.png'
+$stConfirm = Get-ScreenState
+Log "world confirm state=$stConfirm"
+if ($stConfirm -ne 'world') { throw "world confirm failed: state=$stConfirm" }
+Log 'world state checked; continuing'
 Log 'injecting executor'
 $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($script:proc.Id)", '--dll', $dll, '--wait', '7') -SaveName 'inject.txt'
 $record.injector_exit = $inj.ExitCode
