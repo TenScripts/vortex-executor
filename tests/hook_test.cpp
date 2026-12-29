@@ -16,6 +16,8 @@ int main() {
     uintptr_t target = reinterpret_cast<uintptr_t>(mem);
     // Fake module base so target == base + 0x2321420, as install_instance_hook expects.
     uintptr_t base = target - 0x2321420;
+    std::fprintf(stderr, "allocated target=0x%llx base=0x%llx\n", (unsigned long long)target, (unsigned long long)base);
+    std::fflush(stderr);
 
     unsigned char code[] = {
         0x48, 0x89, 0xC8,
@@ -37,12 +39,16 @@ int main() {
         else { ++fails; std::printf("  FAIL  %s\n", w); }
     };
 
+    std::fprintf(stderr, "before install\n"); std::fflush(stderr);
     bool inst = vxb::install_instance_hook(base);
+    std::fprintf(stderr, "install returned %d\n", inst ? 1 : 0); std::fflush(stderr);
     check(inst, "install_instance_hook");
     vxb::set_instance_hook_enabled(true);
 
+    std::fprintf(stderr, "before first call\n"); std::fflush(stderr);
     long long r1 = fn(reinterpret_cast<void*>(1), reinterpret_cast<void*>(2),
                       reinterpret_cast<void*>(3), reinterpret_cast<void*>(4));
+    std::fprintf(stderr, "first call returned %lld\n", r1); std::fflush(stderr);
     long long r2 = fn(reinterpret_cast<void*>(1), reinterpret_cast<void*>(2),
                       reinterpret_cast<void*>(3), reinterpret_cast<void*>(4));
     check(r1 == 10, "first call returns 10");
