@@ -1,0 +1,43 @@
+name: Setup live scan
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout hook-probe
+        uses: actions/checkout@v4
+        with:
+          ref: hook-probe
+          fetch-depth: 0
+
+      - name: Assemble Live-VortexScan.ps1
+        run: |
+          mkdir -p tools/runner
+          cat _lvchunks/part0 _lvchunks/part1 _lvchunks/part2 > tools/runner/Live-VortexScan.ps1
+          rm -rf _lvchunks
+          test -s tools/runner/Live-VortexScan.ps1
+
+      - name: Patch game-runner.yml
+        run: |
+          python3 - <<'PY'
+          p='.github/workflows/game-runner.yml'
+          s=open(p).read()
+          s=s.replace('run-id: 52391602552','run-id: 52417747901')
+          s=s.replace('name: VortexExecutor-win64-build2','name: VortexExecutor-win64-build3')
+          open(p,'w').write(s)
+          print('done')
+          PY
+
+      - name: Commit and push
+        run: |
+          git config user.email "noreply@freebuff.com"
+          git config user.name "Freebuff"
+          git add tools/runner/Live-VortexScan.ps1 .github/workflows/game-runner.yml
+          git commit -m "add Live-VortexScan.ps1 and point game-runner at build3" || echo "nothing to commit"
+          git push origin hook-probe
