@@ -34,13 +34,12 @@ function Get-SettingsInfo {
 $lines = @()
 $found = $false
 foreach ($sdir in @((Join-Path $env:APPDATA 'Vortex'), (Join-Path $env:LOCALAPPDATA 'Vortex'))) {
-$sf = Join-Path $sdir 'settings.json'
-$sz = 0
-if (Test-Path -LiteralPath $sf) { $sz = (Get-Item -LiteralPath $sf).Length; $found = $true }
-$lines += "exists=$(Test-Path -LiteralPath $sf) size=$sz path=$sf"
-if (-not (Test-Path -LiteralPath $sf) -and (Test-Path -LiteralPath $sdir)) {
-$nested = @(Get-ChildItem -LiteralPath $sdir -Filter 'settings.json' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 5)
-foreach ($nf in $nested) { $lines += "nested_exists=true size=$($nf.Length) path=$($nf.FullName)"; $found = $true }
+if (-not (Test-Path -LiteralPath $sdir)) { $lines += "dir_exists=false path=$sdir"; continue }
+foreach ($fn in @('settings.json', 'session.json')) {
+$sf = Join-Path $sdir $fn
+if (Test-Path -LiteralPath $sf) { $lines += "exists=true size=$((Get-Item -LiteralPath $sf).Length) path=$sf"; $found = $true }
+$nested = @(Get-ChildItem -LiteralPath $sdir -Filter $fn -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 3)
+foreach ($nf in $nested) { if ($nf.FullName -ne $sf) { $lines += "nested_exists=true size=$($nf.Length) path=$($nf.FullName)"; $found = $true } }
 }
 }
 return @{ Lines = $lines; Exists = $found }
@@ -64,15 +63,34 @@ Start-Sleep -Milliseconds 500
 Paste-Text $env:VORTEX_PASS
 Start-Sleep -Milliseconds 600
 Save-Shot "signin-$Attempt-3-pass-entered.png"
-if ($Attempt -eq 1) {
-[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
-Start-Sleep -Seconds 12
-Save-Shot '02-after-signin.png'
-} else {
+if ($Attempt -eq 2) {
 Click-Rel 511 451 'sign-in submit attempt 2'
 Start-Sleep -Seconds 12
 Save-Shot '02b-after-signin-retry.png'
+} else {
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep -Seconds 12
+if ($Attempt -eq 1) { Save-Shot '02-after-signin.png' } else { Save-Shot '03a-after-relogin.png' }
 }
+}
+function Get-ScreenState {
+$sign = Is-Purple 990 80
+$play = Is-Purple 902 619
+$logo = (Get-Pixel 45 68)
+$isLogo = ($logo.R -gt 150 -and $logo.G -gt 150 -and $logo.B -gt 170)
+$head = (Get-Pixel 35 149)
+$isHead = ($head.R -gt 150 -and $head.G -gt 150 -and $head.B -gt 170)
+$av = (Get-Pixel 859 68)
+$isAv = ($av.R -gt 150 -and $av.G -gt 150 -and $av.B -gt 170)
+Log "screen_pixels sign=$sign play=$play logo=$isLogo head=$isHead avatar=$isAv"
+if ($isLogo) {
+if ($sign) { return 'menu' }
+if ($play) { return 'detail' }
+if ($isAv) { return 'menu-signedin' }
+if ($isHead) { return 'menu' }
+return 'ui'
+}
+return 'world'
 }
 Set-Content -Path $script:report -Value "Vortex live scan - $((Get-Date).ToUniversalTime().ToString('o'))" -Encoding utf8
 $record = [ordered]@{
@@ -116,7 +134,7 @@ $h = Get-VortexWin
 Start-Sleep -Milliseconds 700
 Log "activated $((Describe-Window))"
 Save-Shot '01-menu.png'
-$st0 = Menu-State
+$st0 = Get-ScreenState
 Log "menu state before sign-in: $st0"
 $signed = $false
 for ($i = 1; $i -le 2; $i++) {
@@ -127,44 +145,51 @@ Start-Sleep -Seconds 1
 Save-Shot 'signin-retry-reset.png'
 }
 Send-SigninAttempt $i
-$si = Get-SettingsInfo
-foreach ($l in $si.Lines) { Log "settings $l" }
-$stAfterSignin = Menu-State
+$stAfterSignin = Get-ScreenState
 Log "menu state after sign-in attempt $i : $stAfterSignin"
-if ($si.Exists) { $signed = $true; break }
+if ($stAfterSignin -eq 'menu-signedin') { $signed = $true; break }
 }
-if (-not $signed) { throw 'sign-in not confirmed: settings.json missing after 2 attempts; stopping before game path' }
-Log 'SIGNED_IN_CONFIRMED settings.json exists'
+if (-not $signed) { throw 'sign-in not confirmed: signed-in menu not shown after 2 attempts; stopping before game path' }
+Log 'SIGNED_IN_CONFIRMED signed-in menu visible'
+foreach ($l in (Get-SettingsInfo).Lines) { Log "settings_after_signin $l" }
 Log 'stopping Vortex, then starting with --game using saved sign-in'
 Stop-Vortex
+Start-Sleep -Milliseconds 1000
+foreach ($l in (Get-SettingsInfo).Lines) { Log "settings_after_stop $l" }
 $script:proc = $null
 Start-Vortex @('--game')
 $record.vortex_pid = $script:proc.Id
-Start-Sleep -Seconds 25
+Start-Sleep -Seconds 35
 Save-Shot '03-game-arg.png'
-$stGame = Menu-State
+$stGame = Get-ScreenState
 Log "after --game $((Describe-Window)) state=$stGame"
-if ($stGame -ne 'other') {
+if ($stGame -eq 'menu') {
+Log '--game started signed out; signing in on this process'
+Send-SigninAttempt 3
+$stGame = Get-ScreenState
+Log "menu state after --game sign-in: $stGame"
+}
+if ($stGame -ne 'world') {
 Log "start mode --game state=$stGame; using click fallback"
 $ci = Get-ClientInfo
-if ($stGame -eq 'menu') {
+if ($stGame -eq 'menu' -or $stGame -eq 'menu-signedin') {
 Click-Rel ($ci.Width * 0.11) ($ci.Height * 0.39) 'first game card'
 Start-Sleep -Seconds 5
 Save-Shot '03b-after-card.png'
-$stGame = Menu-State
+$stGame = Get-ScreenState
 Log "menu state after card click: $stGame"
 }
 if ($stGame -eq 'detail') {
 $ci = Get-ClientInfo
 Click-Rel ($ci.Width * 0.88) ($ci.Height * 0.855) 'play button'
-Start-Sleep -Seconds 35
+Start-Sleep -Seconds 50
 Save-Shot '04-after-play.png'
-$stGame = Menu-State
+$stGame = Get-ScreenState
 Log "menu state after play click: $stGame"
 }
 }
-if ($stGame -ne 'other') { throw "world not loaded: menu state=$stGame after game path" }
-Log 'world state check: no menu/detail/sign-in pixel found; continuing'
+if ($stGame -ne 'world') { throw "world not loaded: menu state=$stGame after game path" }
+Log 'world state check: no UI pixel found; continuing'
 Log 'injecting executor'
 $inj = Invoke-Tool -Label 'inject' -Exe $injector -ToolArgs @('--pid', "$($script:proc.Id)", '--dll', $dll, '--wait', '7') -SaveName 'inject.txt'
 $record.injector_exit = $inj.ExitCode
