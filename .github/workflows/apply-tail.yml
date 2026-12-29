@@ -1,6 +1,8 @@
 name: apply-tail
 on:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   apply:
     runs-on: windows-latest
@@ -8,6 +10,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: hook-test
+          token: ${{ secrets.GITHUB_TOKEN }}
       - name: concatenate and decode
         shell: pwsh
         run: |
