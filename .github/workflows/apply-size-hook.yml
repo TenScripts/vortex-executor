@@ -1,6 +1,7 @@
 name: Apply Size hook
 
 on:
+  push:
   workflow_dispatch:
 
 permissions:
@@ -19,31 +20,34 @@ jobs:
           python3 << 'PY'
           p = 'src/dll/vx_bridge.cpp'
           s = open(p, encoding='utf-8').read()
-          s = s.replace('g_prop_target = module_base + 0x2329030;', 'g_prop_target = module_base + 0x23ffd00;')
-          old = 'struct PropEntry {\n    uint64_t instance = 0;\n    uint32_t type_code = 0;\n    uint64_t rdx = 0, r8 = 0;\n};'
-          new = 'struct PropEntry {\n    uint64_t instance = 0;\n    uint32_t type_code = 0;\n    uint64_t rdx = 0, r8 = 0, caller_rva = 0;\n};'
-          assert old in s
-          s = s.replace(old, new, 1)
-          old2 = '        g_prop_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);\n'
-          new2 = old2 + '        g_prop_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_prop_mod_base;\n'
-          assert old2 in s
-          s = s.replace(old2, new2, 1)
-          old3 = '            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx\\n",\n                          pe.type_code, (unsigned long long)pe.instance,\n                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8);'
-          new3 = '            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx caller_rva=0x%llx\\n",\n                          pe.type_code, (unsigned long long)pe.instance,\n                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8, (unsigned long long)pe.caller_rva);'
-          assert old3 in s, 'dump fmt not found'
-          s = s.replace(old3, new3, 1)
-          s = s.replace('// Property getter hook (RVA 0x2329030).', '// Property getter hook (RVA 0x23ffd00, BasePart Size getter).')
-          open(p, 'w', encoding='utf-8', newline='').write(s)
-          p2 = 'src/dll/vxdll.cpp'
-          t = open(p2, encoding='utf-8').read()
-          assert '0x2329030' in t
-          t = t.replace('0x2329030', '0x23ffd00')
-          open(p2, 'w', encoding='utf-8', newline='').write(t)
-          p3 = 'src/dll/vx_bridge.h'
-          h = open(p3, encoding='utf-8').read()
-          h = h.replace('0x2329030', '0x23ffd00')
-          open(p3, 'w', encoding='utf-8', newline='').write(h)
-          print('patched')
+          if 'g_prop_target = module_base + 0x23ffd00;' in s:
+              print('already patched')
+          else:
+              s = s.replace('g_prop_target = module_base + 0x2329030;', 'g_prop_target = module_base + 0x23ffd00;')
+              old = 'struct PropEntry {\n    uint64_t instance = 0;\n    uint32_t type_code = 0;\n    uint64_t rdx = 0, r8 = 0;\n};'
+              new = 'struct PropEntry {\n    uint64_t instance = 0;\n    uint32_t type_code = 0;\n    uint64_t rdx = 0, r8 = 0, caller_rva = 0;\n};'
+              assert old in s
+              s = s.replace(old, new, 1)
+              old2 = '        g_prop_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);\n'
+              new2 = old2 + '        g_prop_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_prop_mod_base;\n'
+              assert old2 in s
+              s = s.replace(old2, new2, 1)
+              old3 = '            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx\\n",\n                          pe.type_code, (unsigned long long)pe.instance,\n                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8);'
+              new3 = '            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx caller_rva=0x%llx\\n",\n                          pe.type_code, (unsigned long long)pe.instance,\n                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8, (unsigned long long)pe.caller_rva);'
+              assert old3 in s, 'dump fmt not found'
+              s = s.replace(old3, new3, 1)
+              s = s.replace('// Property getter hook (RVA 0x2329030).', '// Property getter hook (RVA 0x23ffd00, BasePart Size getter).')
+              open(p, 'w', encoding='utf-8', newline='').write(s)
+              p2 = 'src/dll/vxdll.cpp'
+              t = open(p2, encoding='utf-8').read()
+              assert '0x2329030' in t
+              t = t.replace('0x2329030', '0x23ffd00')
+              open(p2, 'w', encoding='utf-8', newline='').write(t)
+              p3 = 'src/dll/vx_bridge.h'
+              h = open(p3, encoding='utf-8').read()
+              h = h.replace('0x2329030', '0x23ffd00')
+              open(p3, 'w', encoding='utf-8', newline='').write(h)
+              print('patched')
           PY
           git config user.name "size-hook-bot"
           git config user.email "size-hook-bot@users.noreply.github.com"
