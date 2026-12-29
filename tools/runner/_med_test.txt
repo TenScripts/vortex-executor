@@ -1,0 +1,6 @@
+param([string]$X)
+Log "hi"
+param([string]$X)
+Log "hi"
+param([string]$X)
+Log "hi"
