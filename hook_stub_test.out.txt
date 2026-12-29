@@ -1,3 +1,4 @@
 RUNNING
-EXITCODE=-1073741819
+EXITCODE=0
+stub_test total=3 types=0,1,2 ok=1
 STDERR:
