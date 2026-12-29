@@ -1422,7 +1422,8 @@ int consume_hook_toggle(const std::wstring& dir) {
 }
 
 
-// ---- live world instance probe -------------------------------------------
+
+// ---- live world instance probe v2 ---------------------------------------
 namespace {
 bool wp_rpm(uintptr_t addr, void* buf, size_t n) {
     if (!addr || !buf || !n) return false;
@@ -1448,55 +1449,26 @@ bool wp_read_str(uintptr_t ptr, uint64_t len, std::string* text, std::string* he
     *hexout = wp_hex(b.data(), b.size());
     return true;
 }
-bool wp_read_rust_string(uintptr_t base, std::string* text, std::string* hexout, uint64_t* pptr, uint64_t* plen) {
-    uint64_t p = 0, l = 0;
-    if (!wp_rpm(base, &p, 8) || !wp_rpm(base + 8, &l, 8)) return false;
-    if (pptr) *pptr = p;
-    if (plen) *plen = l;
-    return wp_read_str(p, l, text, hexout);
-}
 bool wp_read_class_name(uintptr_t cls, std::string* text, std::string* hexout) {
     if (!cls) return false;
     uint64_t p = 0, l = 0;
     if (!wp_rpm(cls, &p, 8) || !wp_rpm(cls + 8, &l, 8)) return false;
     return wp_read_str(p, l, text, hexout);
 }
-struct WpHit { int kind; uintptr_t hit; const char* tname; };
-struct WpCand {
-    uintptr_t ptr = 0, hit = 0, cls = 0;
-    const char* tname = "";
-    std::string clsname, clsname_hex, name, name_hex;
-    uint64_t nameptr = 0, namelen = 0;
-    uint8_t size_bytes[12];
-    float sx = 0, sy = 0, sz = 0;
-    bool ok = false; int score = 0;
-};
-bool wp_read_fields(const WpCand& c, std::string* name, std::string* name_hex, uint64_t* nptr, uint64_t* nlen, float* sx, float* sy, float* sz, std::string* size_bytes_hex) {
-    uint64_t p = 0, l = 0;
-    if (!wp_read_rust_string(c.ptr, name, name_hex, &p, &l)) return false;
-    uint8_t sb[12];
-    if (!wp_rpm(c.ptr + 0xb4, sb, sizeof(sb))) return false;
-    float x = 0, y = 0, z = 0;
-    std::memcpy(&x, sb, 4); std::memcpy(&y, sb + 4, 4); std::memcpy(&z, sb + 8, 4);
-    if (!(x == x) || !(y == y) || !(z == z)) return false;
-    if (x > 1e8f || x < -1e8f || y > 1e8f || y < -1e8f || z > 1e8f || z < -1e8f) return false;
-    if (nptr) *nptr = p; if (nlen) *nlen = l;
-    if (sx) *sx = x; if (sy) *sy = y; if (sz) *sz = z;
-    if (size_bytes_hex) *size_bytes_hex = wp_hex(sb, sizeof(sb));
-    return true;
-}
+struct WpStr { uint32_t off = 0; uint64_t ptr = 0, len = 0; std::string text, hex; };
+struct WpHit { const char* tname; uintptr_t hit; uintptr_t cls; };
 }  // namespace
+
 std::string world_probe(const std::wstring& dir) {
     uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    struct Target { const char* name; int kind; uintptr_t va; };
+    struct Target { const char* name; uintptr_t va; };
     Target targets[] = {
-        {"BasePart", 1, mb + 0x7967c38}, {"Part", 1, mb + 0x795a308},
-        {"MeshPart", 1, mb + 0x78b0030}, {"SpawnLocation", 1, mb + 0x7872f00},
-        {"Seat", 1, mb + 0x79cefe8}, {"BasePartProps", 2, mb + 0x5aa8130},
-        {"BasePartMembers", 2, mb + 0x795f8b8}, {"BasePartNameStr", 2, mb + 0x59c414b},
+        {"BasePart", mb + 0x7967c38}, {"Part", mb + 0x795a308},
+        {"MeshPart", mb + 0x78b0030}, {"SpawnLocation", mb + 0x7872f00},
+        {"Seat", mb + 0x79cefe8},
     };
     std::vector<WpHit> hits;
-    uint64_t hit_counts[8] = {0}; uint64_t scanned = 0, total_hits = 0;
+    uint64_t hit_counts[5] = {0}; uint64_t scanned = 0, total_hits = 0;
     const uint64_t kCap = 2600000000ULL;
     uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
     while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi))) {
@@ -1513,10 +1485,10 @@ std::string world_probe(const std::wstring& dir) {
                 if (wp_rpm(base + off, buf.data(), n)) {
                     for (size_t i = 0; i + 8 <= n; i += 8) {
                         uint64_t v = 0; std::memcpy(&v, buf.data() + i, 8);
-                        for (size_t ti = 0; ti < sizeof(targets) / sizeof(targets[0]); ++ti) {
+                        for (size_t ti = 0; ti < 5; ++ti) {
                             if (v == targets[ti].va) {
                                 hit_counts[ti]++; total_hits++;
-                                if (hits.size() < 300) hits.push_back({targets[ti].kind, base + off + i, targets[ti].name});
+                                if (hits.size() < 500) hits.push_back({targets[ti].name, base + off + i, targets[ti].va});
                             }
                         }
                     }
@@ -1527,59 +1499,127 @@ std::string world_probe(const std::wstring& dir) {
         }
         addr = base + rsz;
     }
-    std::string out; char b[1024];
-    std::snprintf(b, sizeof(b), "world_probe=v1 module_base=0x%llx scanned=0x%llx hits=%llu recorded=%llu\n", (unsigned long long)mb, (unsigned long long)scanned, (unsigned long long)total_hits, (unsigned long long)hits.size());
-    out += b; out += "target_counts=";
-    for (size_t ti = 0; ti < sizeof(targets) / sizeof(targets[0]); ++ti) { std::snprintf(b, sizeof(b), "%s:%llu ", targets[ti].name, (unsigned long long)hit_counts[ti]); out += b; }
+
+    std::string out; char b[2048];
+    std::snprintf(b, sizeof(b), "world_probe=v2 module_base=0x%llx scanned=0x%llx hits=%llu recorded=%llu target_counts=",
+                  (unsigned long long)mb, (unsigned long long)scanned, (unsigned long long)total_hits, (unsigned long long)hits.size());
+    out += b;
+    for (size_t ti = 0; ti < 5; ++ti) { std::snprintf(b, sizeof(b), "%s:%llu ", targets[ti].name, (unsigned long long)hit_counts[ti]); out += b; }
     out += "\n";
-    std::vector<WpCand> cands;
-    for (const auto& h : hits) {
-        if (h.kind != 1) { std::snprintf(b, sizeof(b), "other_hit kind=%s hit=0x%llx\n", h.tname, (unsigned long long)h.hit); out += b; continue; }
-        WpCand c; c.hit = h.hit; c.ptr = (h.hit >= 0x98) ? (h.hit - 0x98) : 0; c.cls = h.hit; c.tname = h.tname;
-        wp_read_class_name(c.cls, &c.clsname, &c.clsname_hex);
-        std::string name, name_hex, sbhex; uint64_t np = 0, nl = 0; float sx = 0, sy = 0, sz = 0;
-        if (c.ptr && wp_read_fields(c, &name, &name_hex, &np, &nl, &sx, &sy, &sz, &sbhex)) {
-            c.ok = true; c.name = name; c.name_hex = name_hex; c.nameptr = np; c.namelen = nl; c.sx = sx; c.sy = sy; c.sz = sz;
-            std::memcpy(c.size_bytes, &sx, 4); std::memcpy(c.size_bytes + 4, &sy, 4); std::memcpy(c.size_bytes + 8, &sz, 4);
-            c.score = 2; if (c.clsname == h.tname) c.score += 4; if (!name.empty()) c.score += 2; if (!(sx == 4 && sy == 1 && sz == 2)) c.score += 1;
-            cands.push_back(c);
+
+    auto scan_strings = [](uintptr_t base, std::vector<WpStr>& outv) {
+        outv.clear();
+        for (uint32_t off = 0; off + 16 <= 0x160; off += 8) {
+            uint64_t p = 0, l = 0;
+            if (!wp_rpm(base + off, &p, 8) || !wp_rpm(base + off + 8, &l, 8)) continue;
+            std::string t, hx;
+            if (wp_read_str(p, l, &t, &hx)) outv.push_back({off, p, l, t, hx});
         }
-        std::snprintf(b, sizeof(b), "class_hit kind=%s hit=0x%llx cand=0x%llx clsname=%s clsname_len=%llu name_ok=%d nameptr=0x%llx namelen=%llu name=%s name_hex=[%s] size_bytes=[%s] size=(%g,%g,%g)\n", h.tname, (unsigned long long)h.hit, (unsigned long long)c.ptr, c.clsname.empty() ? "(none)" : c.clsname.c_str(), (unsigned long long)c.clsname.size(), c.ok ? 1 : 0, (unsigned long long)np, (unsigned long long)nl, c.name.empty() ? "(none)" : c.name.c_str(), name_hex.c_str(), sbhex.c_str(), sx, sy, sz);
-        out += b;
-        if (cands.size() >= 80) break;
+    };
+
+    uintptr_t sel_ptr = 0, sel_hit = 0, sel_cls = 0;
+    const char* sel_name = "";
+    int printed = 0;
+    std::vector<WpStr> sel_strs;
+    for (const auto& h : hits) {
+        uintptr_t cand = h.hit >= 0x98 ? h.hit - 0x98 : h.hit;
+        std::string cn, cnh;
+        wp_read_class_name(h.cls, &cn, &cnh);
+        std::vector<WpStr> strs;
+        scan_strings(cand, strs);
+        bool realish = false;
+        for (const auto& st : strs) if (st.text.size() >= 1) { realish = true; break; }
+        if (printed < 24 || (realish && std::string(h.tname) == "Part" && sel_ptr == 0)) {
+            std::snprintf(b, sizeof(b), "hit kind=%s hit=0x%llx cand=0x%llx cls=0x%llx class_name=%s class_hex=[%s] nstrings=%llu",
+                          h.tname, (unsigned long long)h.hit, (unsigned long long)cand, (unsigned long long)h.cls,
+                          cn.empty() ? "(none)" : cn.c_str(), cnh.c_str(), (unsigned long long)strs.size());
+            out += b;
+            for (size_t i = 0; i < strs.size() && i < 10; ++i) {
+                std::snprintf(b, sizeof(b), " [off=0x%x ptr=0x%llx len=%llu text=%s hex=%s]",
+                              strs[i].off, (unsigned long long)strs[i].ptr, (unsigned long long)strs[i].len,
+                              strs[i].text.c_str(), strs[i].hex.c_str());
+                out += b;
+            }
+            out += "\n";
+            printed++;
+        }
+        if (sel_ptr == 0 && realish && std::string(h.tname) == "Part") {
+            sel_ptr = cand; sel_hit = h.hit; sel_cls = h.cls; sel_name = h.tname; sel_strs = strs;
+        }
     }
-    if (!cands.empty()) {
-        const WpCand& c0 = cands[0]; out += "\n";
-        std::snprintf(b, sizeof(b), "dump candidate=0x%llx class_hit=0x%llx\n", (unsigned long long)c0.ptr, (unsigned long long)c0.hit); out += b;
-        uint8_t raw[0x1a0];
-        if (wp_rpm(c0.ptr, raw, sizeof(raw))) {
-            for (size_t i = 0; i < sizeof(raw); i += 16) {
-                std::string hx = wp_hex(raw + i, 16); char asc[17];
-                for (size_t j = 0; j < 16; ++j) { uint8_t ch = raw[i + j]; asc[j] = (ch >= 0x20 && ch <= 0x7e) ? static_cast<char>(ch) : '.'; }
+    out += "\n";
+    if (!sel_ptr) {
+        out += "selected=(none) no readable Part instance\n";
+    } else {
+        std::string sel_cn, sel_cnh;
+        wp_read_class_name(sel_cls, &sel_cn, &sel_cnh);
+        std::snprintf(b, sizeof(b), "selected kind=%s ptr=0x%llx hit=0x%llx class_ptr=0x%llx class_name=%s class_hex=[%s]\n",
+                      sel_name, (unsigned long long)sel_ptr, (unsigned long long)sel_hit,
+                      (unsigned long long)sel_cls, sel_cn.c_str(), sel_cnh.c_str());
+        out += b;
+        out += "name_candidates:";
+        for (const auto& st : sel_strs) {
+            std::snprintf(b, sizeof(b), " [off=0x%x ptr=0x%llx len=%llu text=%s hex=%s]",
+                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
+            out += b;
+        }
+        out += "\n";
+        std::vector<uint8_t> t0(0x180), t1(0x180);
+        bool ok0 = wp_rpm(sel_ptr, t0.data(), t0.size());
+        Sleep(1000);
+        bool ok1 = wp_rpm(sel_ptr, t1.data(), t1.size());
+        bool stable = ok0 && ok1 && t0 == t1;
+        std::snprintf(b, sizeof(b), "stable_full=%d read1_ok=%d read2_ok=%d\n", stable ? 1 : 0, ok0 ? 1 : 0, ok1 ? 1 : 0);
+        out += b;
+        if (ok0) {
+            out += "dump t0:\n";
+            for (size_t i = 0; i < t0.size(); i += 16) {
+                std::string hx = wp_hex(t0.data() + i, 16);
+                char asc[17];
+                for (size_t j = 0; j < 16; ++j) { uint8_t ch = t0[i + j]; asc[j] = (ch >= 0x20 && ch <= 0x7e) ? static_cast<char>(ch) : '.'; }
                 asc[16] = 0;
-                std::snprintf(b, sizeof(b), "cand+0x%03llx %s |%s|\n", (unsigned long long)i, hx.c_str(), asc); out += b;
+                std::snprintf(b, sizeof(b), "cand+0x%03llx %s |%s|\n", (unsigned long long)i, hx.c_str(), asc);
+                out += b;
             }
         }
-    }
-    WpCand best; int best_score = -1;
-    for (const auto& c : cands) if (c.ok && c.score > best_score) { best = c; best_score = c.score; }
-    out += "\n";
-    if (best.ok) {
-        std::string n1, nh1, sb1, n2, nh2, sb2; uint64_t p1 = 0, l1 = 0, p2 = 0, l2 = 0; float x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
-        bool ok1 = wp_read_fields(best, &n1, &nh1, &p1, &l1, &x1, &y1, &z1, &sb1);
+        std::snprintf(b, sizeof(b), "offset_b4_read1=%s\n", ok0 ? wp_hex(t0.data() + 0xb4, 12).c_str() : "(unreadable)");
+        out += b;
+        std::snprintf(b, sizeof(b), "offset_b4_read2=%s\n", ok1 ? wp_hex(t1.data() + 0xb4, 12).c_str() : "(unreadable)");
+        out += b;
+        for (size_t off = 0; off + 12 <= t0.size(); off += 4) {
+            float x = 0, y = 0, z = 0;
+            std::memcpy(&x, t0.data() + off, 4); std::memcpy(&y, t0.data() + off + 4, 4); std::memcpy(&z, t0.data() + off + 8, 4);
+            if (!(x == x) || !(y == y) || !(z == z)) continue;
+            if (x <= 0 || y <= 0 || z <= 0) continue;
+            if (x > 2000 || y > 2000 || z > 2000) continue;
+            std::snprintf(b, sizeof(b), "vec_candidate off=0x%llx bytes=[%s] floats=(%g,%g,%g)\n",
+                          (unsigned long long)off, wp_hex(t0.data() + off, 12).c_str(), x, y, z);
+            out += b;
+        }
+        std::vector<WpStr> s1, s2;
+        scan_strings(sel_ptr, s1);
         Sleep(1000);
-        bool ok2 = wp_read_fields(best, &n2, &nh2, &p2, &l2, &x2, &y2, &z2, &sb2);
-        bool stable_name = ok1 && ok2 && n1 == n2 && p1 == p2 && l1 == l2;
-        bool stable_size = ok1 && ok2 && x1 == x2 && y1 == y2 && z1 == z2;
-        std::snprintf(b, sizeof(b), "selected ptr=0x%llx class_hit=0x%llx target=%s class_name=%s class_name_hex=[%s]\n", (unsigned long long)best.ptr, (unsigned long long)best.hit, best.tname, best.clsname.c_str(), best.clsname_hex.c_str()); out += b;
-        std::snprintf(b, sizeof(b), "read1 ok=%d name_ptr=0x%llx name_len=%llu name=%s name_hex=[%s] size_bytes=[%s] size=(%g,%g,%g)\n", ok1 ? 1 : 0, (unsigned long long)p1, (unsigned long long)l1, n1.c_str(), nh1.c_str(), sb1.c_str(), x1, y1, z1); out += b;
-        std::snprintf(b, sizeof(b), "read2 ok=%d name_ptr=0x%llx name_len=%llu name=%s name_hex=[%s] size_bytes=[%s] size=(%g,%g,%g)\n", ok2 ? 1 : 0, (unsigned long long)p2, (unsigned long long)l2, n2.c_str(), nh2.c_str(), sb2.c_str(), x2, y2, z2); out += b;
-        std::snprintf(b, sizeof(b), "stable_name=%d stable_size=%d\n", stable_name ? 1 : 0, stable_size ? 1 : 0); out += b;
-    } else {
-        out += "selected=(none) no class-pointer candidate with readable Name+Size\n";
+        scan_strings(sel_ptr, s2);
+        bool sstable = s1.size() == s2.size();
+        for (size_t i = 0; sstable && i < s1.size(); ++i) {
+            if (s1[i].off != s2[i].off || s1[i].ptr != s2[i].ptr || s1[i].len != s2[i].len || s1[i].text != s2[i].text) sstable = false;
+        }
+        std::snprintf(b, sizeof(b), "strings_stable=%d\n", sstable ? 1 : 0);
+        out += b;
+        for (const auto& st : s1) {
+            std::snprintf(b, sizeof(b), "str_read1 off=0x%x ptr=0x%llx len=%llu text=%s hex=%s\n",
+                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
+            out += b;
+        }
+        for (const auto& st : s2) {
+            std::snprintf(b, sizeof(b), "str_read2 off=0x%x ptr=0x%llx len=%llu text=%s hex=%s\n",
+                          st.off, (unsigned long long)st.ptr, (unsigned long long)st.len, st.text.c_str(), st.hex.c_str());
+            out += b;
+        }
     }
     vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"world_probe.txt"), out);
     return out;
 }
+
 
 }  // namespace vxb
