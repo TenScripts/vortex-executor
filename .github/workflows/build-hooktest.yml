@@ -1,0 +1,68 @@
+name: Build hook-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    name: Windows x64 build and tests (hook-test)
+    runs-on: windows-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out executor source
+        uses: actions/checkout@v4
+        with:
+          ref: hook-test
+
+      - name: Clone Luau 0.665
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'luau-0.665'
+          if (-not (Test-Path $dir)) {
+            git clone --depth 1 --branch 0.665 https://github.com/luau-lang/luau.git $dir
+          }
+          "VX_LUAU_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Set up MSVC x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure with cl
+        shell: pwsh
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DVX_LUAU_DIR="$env:VX_LUAU_DIR"
+
+      - name: Build DLL, injector, GUI and test hosts
+        shell: pwsh
+        run: cmake --build build --parallel
+
+      - name: Run engine host tests
+        shell: pwsh
+        run: |
+          & .\build\bin\vx_engine_test.exe
+          if ($LASTEXITCODE -ne 0) { throw "vx_engine_test failed: $LASTEXITCODE" }
+          & .\build\bin\vx_bridge_chain_test.exe
+          if ($LASTEXITCODE -ne 0) { throw "vx_bridge_chain_test failed: $LASTEXITCODE" }
+
+      - name: Package Windows build
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\VortexExecutor | Out-Null
+          Copy-Item build\bin\VxGui.exe, build\bin\VxDll.dll, build\bin\VxInjector.exe, build\bin\VxRun.exe dist\VortexExecutor
+          Copy-Item README.md dist\VortexExecutor -ErrorAction SilentlyContinue
+          Copy-Item docs\OFFSETS_0.12.0.md dist\VortexExecutor -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist\VortexExecutor\* -DestinationPath dist\VortexExecutor-win64.zip -Force
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VortexExecutor-win64-hooktest${{ github.run_number }}
+          path: dist/VortexExecutor-win64.zip
+          if-no-files-found: error
