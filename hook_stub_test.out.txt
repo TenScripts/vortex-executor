@@ -1,0 +1,3 @@
+START
+EXITCODE=-1073741819
+EXCEPTION: hook_stub_test failed: -1073741819
