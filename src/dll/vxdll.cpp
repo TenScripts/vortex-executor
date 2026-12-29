@@ -280,9 +280,10 @@ DWORD WINAPI worker_thread(LPVOID) {
         // On-demand hook self test: hook.self_test file in the IPC dir.
         {
             std::wstring st_path = vxipc::path_in_dir(dir, L"hook.self_test");
-            if (vxipc::file_exists(st_path)) {
+            if (vxipc::file_exists(st_path) && vxb::instance_hook_enabled()) {
                 vxipc::delete_file(st_path);
                 std::string st_out = hook_self_test_run();
+                st_out += "self_test_hook_enabled=" + std::string(vxb::instance_hook_enabled() ? "1" : "0") + "\n";
                 vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_self_test.txt"), st_out);
             }
         }
