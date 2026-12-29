@@ -1,0 +1,100 @@
+ath $selfTestFile | ForEach-Object { Log $_ }
+        Log '===== end hook.self_test.txt ====='
+    } else {
+        Log 'hook.self_test.txt did not appear'
+    }
+
+    # 90s capture with in-game activity
+    Log 'starting 90s capture with in-game activity'
+    $captureEnd = (Get-Date).AddSeconds(90)
+    $activityStep = 0
+    while ((Get-Date) -lt $captureEnd) {
+        $activityStep++
+        # WASD movement
+        [RunnerInput]::Key(0x57)  # W
+        Start-Sleep -Milliseconds 200
+        [RunnerInput]::Key(0x41)  # A
+        Start-Sleep -Milliseconds 200
+        [RunnerInput]::Key(0x53)  # S
+        Start-Sleep -Milliseconds 200
+        [RunnerInput]::Key(0x44)  # D
+        Start-Sleep -Milliseconds 200
+        # Mouse movement
+        $rect = Get-WindowRect
+        if ($rect) {
+            $cx = [int](($rect.Left + $rect.Right) / 2)
+            $cy = [int](($rect.Top + $rect.Bottom) / 2)
+            [RunnerInput]::SetCursorPos(($cx + 50), $cy)
+            Start-Sleep -Milliseconds 100
+            [RunnerInput]::SetCursorPos(($cx - 50), $cy)
+            Start-Sleep -Milliseconds 100
+        }
+        # Every 15s: send chat line
+        if ($activityStep % 15 -eq 0) {
+            [System.Windows.Forms.SendKeys]::SendWait('/')
+            Start-Sleep -Milliseconds 300
+            Paste-Text "hello from hook test"
+            Start-Sleep -Milliseconds 300
+            [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+            Log "activity step $activityStep: sent chat line"
+        }
+        # Every 30s: open menu (Escape) then close
+        if ($activityStep % 30 -eq 0) {
+            [RunnerInput]::Key(0x1B)  # Escape
+            Start-Sleep -Seconds 2
+            [RunnerInput]::Key(0x1B)  # Escape
+            Log "activity step $activityStep: toggled menu"
+        }
+        # Every 45s: respawn (R or similar)
+        if ($activityStep % 45 -eq 0) {
+            [RunnerInput]::Key(0x52)  # R
+            Start-Sleep -Seconds 2
+            Log "activity step $activityStep: pressed R (respawn)"
+        }
+        Start-Sleep -Seconds 1
+    }
+    Log '90s capture complete'
+
+    Start-Sleep -Seconds 3
+
+    Log 'action: dump hook'
+    $dumpTool = Invoke-Tool -Label 'dump_hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-hook') -TimeoutSec 300
+    $record.dump_hook_exit = $dumpTool.ExitCode
+    $record.dump_hook_output = $dumpTool.Text
+    $dumpDest = Join-Path $resultDir 'dump_hook_output.txt'
+    $dumpTool.Text | Set-Content -Path $dumpDest -Encoding utf8
+    Log '===== dump_hook output saved ====='
+
+    $dumpHookFile = Join-Path $ipcRoot "$($process.Id)\dump_hook.txt"
+    if (Test-Path -LiteralPath $dumpHookFile) {
+        Copy-Item -LiteralPath $dumpHookFile -Destination (Join-Path $resultDir 'dump_hook.txt') -Force
+    }
+    $hookMetaFile = Join-Path $ipcRoot "$($process.Id)\hook_meta.txt"
+    if (Test-Path -LiteralPath $hookMetaFile) {
+        Copy-Item -LiteralPath $hookMetaFile -Destination (Join-Path $resultDir 'hook_meta.txt') -Force
+    }
+
+    try { $process.Refresh(); $record.alive_at_end = (-not $process.HasExited) } catch { $record.alive_at_end = $false }
+}
+catch {
+    if (-not $record.note) { $record.note = $_.Exception.Message }
+    Log "ERROR: $($_.Exception.Message)"
+}
+finally {
+    try {
+        $logsOut = Join-Path $resultDir 'vortex-logs'
+        if (Test-Path -LiteralPath (Join-Path $appData 'logs')) { Copy-Item -LiteralPath (Join-Path $appData 'logs') -Destination $logsOut -Recurse -Force -ErrorAction SilentlyContinue }
+        if ($process -and $process.Id) {
+            $pidDir = Join-Path $ipcRoot "$($process.Id)"
+            if (Test-Path -LiteralPath $pidDir) {
+                $ipcOut = Join-Path $resultDir 'ipc'
+                New-Item -ItemType Directory -Force -Path $ipcOut | Out-Null
+                Copy-Item -Path (Join-Path $pidDir '*') -Destination $ipcOut -Force -ErrorAction SilentlyContinue
+            }
+        }
+    } catch {}
+    Stop-Vortex
+    $record | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $resultDir 'summary.json') -Encoding utf8
+    Log "LIVE_SCAN_SUMMARY pid=$($record.vortex_pid) window=$($record.window_seen) signed_in=$($record.signed_in) joined=$($record.joined_game) inject=$($record.injector_exit) inject_ok=$($record.inject_ok) diag=$($record.diag_exit) test_tree=$($record.test_tree_exit) hook_enable=$($record.hook_enable_exit) dump_hook=$($record.dump_hook_exit) alive=$($record.alive_at_end)"
+    if ($record.note) { Log "NOTE: $($record.note)" }
+}
