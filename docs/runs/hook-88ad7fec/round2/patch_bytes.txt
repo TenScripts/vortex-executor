@@ -1,0 +1,4 @@
+# 24 hook bytes (guard target RVA 0x2321420) - build3 run 52417747901 / game-runner run 52419784912
+# hook_meta.txt from the run did NOT emit guard_bytes_before/after (build3 vx_bridge.cpp
+# predates the byte-dump patch). Only the address line is present:
+buf=0x1800f2e90 cap=4096 idx_addr=0x180132e90 counts=0x180132ea0 installed=1 enabled=1 mod=0x7ff737040000
