@@ -1,5 +1,7 @@
 name: Mod VxDll
-on: push
+on:
+  push:
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -43,7 +45,6 @@ jobs:
         run: |
           git config user.email "bot@example.com"
           git config user.name "bot"
-          git rm -f src/dll/vxdll_include_test.h 2>/dev/null || true
           git add src/dll/vxdll.cpp
           git commit -m "round2: add hook.self_test IPC to vxdll.cpp" || true
           git push
