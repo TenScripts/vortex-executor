@@ -113,7 +113,7 @@ jobs:
         run: |
           cmake --build build --target hook_stub_test --parallel > build.log 2>&1
           $ec = $LASTEXITCODE
-          Get-Content build.log | Select-String -Pattern "error|fatal" | Select-Object -First 40
+          Get-Content build.log | Select-String -Pattern "error|fatal" | Select-Object -First 40 | Out-File build_errors.txt
           if ($ec -ne 0) { throw "build failed: $ec" }
 
       - name: Run hook_stub_test
@@ -121,7 +121,6 @@ jobs:
         run: |
           $out = & .\build\bin\hook_stub_test.exe 2>&1
           $out | Tee-Object -FilePath hook_stub_test.out.txt
-          Write-Host ($out -join "`n")
           if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE`n$($out -join "`n")" }
 
       - name: Publish stub test output
@@ -129,9 +128,12 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path hook_stub_test.out.txt)) { "no output" | Out-File hook_stub_test.out.txt }
+          if (-not (Test-Path build_errors.txt)) { "no errors" | Out-File build_errors.txt }
           git pull --rebase origin hook-test 2>$null
-          git add hook_stub_test.out.txt
+          git add hook_stub_test.out.txt build_errors.txt
           git commit -m "ci: stub test output" 2>$null
           git push origin hook-test 2>$null
-          Write-Host "published"
+          Write-Host "===BUILD ERRORS==="
+          Get-Content build_errors.txt
+          Write-Host "===STUB TEST==="
           Get-Content hook_stub_test.out.txt
