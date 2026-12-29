@@ -1265,7 +1265,7 @@ std::string dump_hook() {
         e += "\n";
     }
     // Xref scan.
-    if (g_hook_mod_base) {
+    if (g_hook_mod_base && !IsBadReadPtr(reinterpret_cast<void*>(g_hook_mod_base), sizeof(IMAGE_DOS_HEADER))) {
         HMODULE mod = reinterpret_cast<HMODULE>(g_hook_mod_base);
         size_t msz = 0;
         // module size from PE headers
