@@ -142,9 +142,16 @@ try {
     $record.inject_inside = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
     Save-Shot -Name 'after-inject.png'
 
-    # Self-test: trigger hook.self_test in the IPC dir and capture the guard dump.
     $ipcPidDir = Join-Path $ipcRoot "$($process.Id)"
     New-Item -ItemType Directory -Force -Path $ipcPidDir | Out-Null
+
+    # Enable the instance-access hook FIRST, so the guard is patched before the self test runs.
+    $enHook = Invoke-Tool -Label 'enable-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook')
+    Log ($enHook.Text)
+
+    Start-Sleep -Seconds 2
+
+    # Self-test now calls the PATCHED guard (trampoline), so the shim records 3 calls.
     $selfTestTrigger = Join-Path $ipcPidDir 'hook.self_test'
     '1' | Set-Content -Path $selfTestTrigger -Encoding utf8
     $selfTestFile = Join-Path $ipcPidDir 'hook.self_test.txt'
@@ -160,10 +167,6 @@ try {
     } else {
         Log 'hook.self_test.txt did not appear within 60s'
     }
-
-    # Enable instance-access hook (opt-in) so property accesses are captured.
-    $enHook = Invoke-Tool -Label 'enable-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook')
-    Log ($enHook.Text)
 
     Start-Sleep -Seconds 5
     $hookPatchFile = Join-Path $ipcPidDir 'hook_patch.txt'
@@ -216,6 +219,25 @@ print("players", P.Name, #P:GetPlayers(), P.LocalPlayer and P.LocalPlayer.Name)
         $dumpHook = Invoke-Tool -Label 'dump-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-hook')
         $record.game_output = $record.game_output + "`n" + $dumpHook.Text
         Set-Content -Path (Join-Path $resultDir 'dump_hook.txt') -Value $dumpHook.Text -Encoding utf8
+
+        # 90 s of activity so the guard (if on the game path) records real instances.
+        $treeProbe = Join-Path $PSScriptRoot 'test_tree.luau'
+        if (Test-Path -LiteralPath $treeProbe) {
+            $treeFile = $treeProbe
+            Log "using repo script file: $treeProbe"
+        } else {
+            $treeFile = $probeFile
+        }
+        for ($i = 0; $i -lt 9; $i++) {
+            $act = Invoke-Tool -Label ("activity-" + $i) -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--file', $treeFile)
+            Log ("activity run " + $i + " exit=" + $act.ExitCode)
+            Start-Sleep -Seconds 10
+        }
+
+        # Dump hook again after activity.
+        $dumpHookAfter = Invoke-Tool -Label 'dump-hook-after' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--dump-hook')
+        $record.game_output = $record.game_output + "`n" + $dumpHookAfter.Text
+        Set-Content -Path (Join-Path $resultDir 'dump_hook_after.txt') -Value $dumpHookAfter.Text -Encoding utf8
 
         $hello2 = Invoke-Tool -Label 'hello-again' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello again")')
         $record.second_hello_exit = $hello2.ExitCode
