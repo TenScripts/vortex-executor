@@ -21,6 +21,7 @@ jobs:
       - name: Patch vx_bridge trampoline and push to hook-test
         shell: bash
         run: |
+          git show 47725d06a336a28c437950598fb61a40e75df9bf:src/dll/vx_bridge.cpp > src/dll/vx_bridge.cpp
           python3 - <<'PY'
           p = 'src/dll/vx_bridge.cpp'
           s = open(p).read()
