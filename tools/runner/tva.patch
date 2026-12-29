@@ -1,0 +1,43 @@
+--- a/tools/runner/Test-VortexAttach.ps1
++++ b/tools/runner/Test-VortexAttach.ps1
+@@ -142,10 +142,40 @@
+     $record.inject_inside = ($inj.ExitCode -eq 0 -and $inj.Text -match 'INJECT_OK')
+     Save-Shot -Name 'after-inject.png'
+ 
++    # Self-test: trigger hook.self_test in the IPC dir and capture the guard dump.
++    $ipcPidDir = Join-Path $ipcRoot "$($process.Id)"
++    New-Item -ItemType Directory -Force -Path $ipcPidDir | Out-Null
++    $selfTestTrigger = Join-Path $ipcPidDir 'hook.self_test'
++    '1' | Set-Content -Path $selfTestTrigger -Encoding utf8
++    $selfTestFile = Join-Path $ipcPidDir 'hook.self_test.txt'
++    $stDeadline = (Get-Date).AddSeconds(60)
++    while ((Get-Date) -lt $stDeadline -and -not (Test-Path -LiteralPath $selfTestFile)) {
++        Start-Sleep -Seconds 2
++    }
++    if (Test-Path -LiteralPath $selfTestFile) {
++        Copy-Item -LiteralPath $selfTestFile -Destination (Join-Path $resultDir 'hook.self_test.txt') -Force
++        Log '===== hook.self_test.txt ====='
++        Get-Content -LiteralPath $selfTestFile | ForEach-Object { Log $_ }
++        Log '===== end hook.self_test.txt ====='
++    } else {
++        Log 'hook.self_test.txt did not appear within 60s'
++    }
++
+     # Enable instance-access hook (opt-in) so property accesses are captured.
+     $enHook = Invoke-Tool -Label 'enable-hook' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--enable-hook')
+     Log ($enHook.Text)
+ 
++    Start-Sleep -Seconds 5
++    $hookPatchFile = Join-Path $ipcPidDir 'hook_patch.txt'
++    if (Test-Path -LiteralPath $hookPatchFile) {
++        Copy-Item -LiteralPath $hookPatchFile -Destination (Join-Path $resultDir 'hook_patch.txt') -Force
++        Log '===== hook_patch.txt ====='
++        Get-Content -LiteralPath $hookPatchFile | ForEach-Object { Log $_ }
++        Log '===== end hook_patch.txt ====='
++    } else {
++        Log 'hook_patch.txt did not appear'
++    }
++
+     if ($record.inject_inside) {
+         Start-Sleep -Seconds 1
+         $hello = Invoke-Tool -Label 'hello' -Exe $runner -ToolArgs @('--pid', "$($process.Id)", '--script', 'print("hello")')
