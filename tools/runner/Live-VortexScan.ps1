@@ -50,14 +50,17 @@ Save-Shot "signin-$Attempt-0-form.png"
 Click-Rel 511 354 "username box attempt $Attempt"
 Start-Sleep -Milliseconds 500
 Save-Shot "signin-$Attempt-1-username-focus.png"
-[RunnerInput]::SetForegroundWindow((Get-VortexWin)) | Out-Null
+[RunnerInput]::Activate((Get-VortexWin))
+Start-Sleep -Milliseconds 500
+Click-Rel 511 354 "username box refocus attempt $Attempt"
+Start-Sleep -Milliseconds 200
 Paste-Text $env:VORTEX_USER
-Start-Sleep -Milliseconds 600
+Start-Sleep -Milliseconds 900
 Save-Shot "signin-$Attempt-2-user-entered.png"
 [System.Windows.Forms.SendKeys]::SendWait('{TAB}')
 Start-Sleep -Milliseconds 500
 Paste-Text $env:VORTEX_PASS
-Start-Sleep -Milliseconds 600
+Start-Sleep -Milliseconds 900
 Save-Shot "signin-$Attempt-3-pass-entered.png"
 if ($Attempt -eq 2) {
 Click-Rel 511 451 'sign-in submit attempt 2'
@@ -282,7 +285,7 @@ Log "ERROR: $($_.Exception.Message)"
 finally {
 try {
 $logsOut = Join-Path $script:resultDir 'vortex-logs'
-if (Test-Path -LiteralPath (Join-Path $appData 'logs')) { Copy-Item -LiteralPath (Join-Path $appData 'logs') -Destination $logsOut -Recurse -Force -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath (Join-Path $appData 'logs')) { Copy-Item -LiteralPath (Join-Path $appData 'logs') -Destination $logsOut -Recurse -Force -GrorAction SilentlyContinue }
 if ($script:proc -and $script:proc.Id) {
 $pidDir = Join-Path $ipcRoot "$($script:proc.Id)"
 if (Test-Path -LiteralPath $pidDir) {
