@@ -1,0 +1,7 @@
+
+D:\a\vortex-executor\vortex-executor\src\dll\vx_bridge.cpp(1226): error C2601: 'publish_hook_meta': local function definitions are illegal
+D:\a\vortex-executor\vortex-executor\src\dll\vx_bridge.cpp(1235): error C2601: 'dump_hook': local function definitions are illegal
+D:\a\vortex-executor\vortex-executor\src\dll\vx_bridge.cpp(1281): error C2601: 'scan_jump_table_xrefs': local function definitions are illegal
+D:\a\vortex-executor\vortex-executor\src\dll\vx_bridge.cpp(1308): error C2601: 'consume_hook_toggle': local function definitions are illegal
+D:\a\vortex-executor\vortex-executor\src\dll\vx_bridge.cpp(22): fatal error C1075: '{': no matching token found
+
