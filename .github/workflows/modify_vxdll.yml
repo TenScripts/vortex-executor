@@ -1,0 +1,53 @@
+name: Modify VxDll on branch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  modify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+      - name: Modify vxdll.cpp
+        run: |
+          python3 << 'PYEOF'
+          p = 'src/dll/vxdll.cpp'
+          s = open(p).read()
+          if '#include "vx_hook_probe.h"' not in s:
+              s = s.replace('#include "vx_bridge.h"\n', '#include "vx_bridge.h"\n#include "vx_hook_probe.h"\n', 1)
+          old = '''        if (vxb::consume_dump_hook_trigger(dir)) {
+            std::string dump = vxb::dump_hook();
+            vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"dump_hook.txt"), dump);
+        }'''
+          new = old + '''
+
+        // Self-test hook: VxRun writes hook.self_test trigger.
+        {
+            std::wstring st_path = vxicp::path_in_dir(dir, L"hook.self_test");
+            if (vxicp::file_exists(st_path)) {
+                vxicp::delete_file(st_path);
+                std::string out;
+                vxb::hook_self_test(out);
+                vxicp::write_file_atomic(vxicp::path_in_dir(dir, L"hook_self_test.txt"), out);
+            }
+        }'''
+          if 'hook.self_test' not in s:
+              s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          print("Done")
+          PYEOF
+      - name: Commit and push
+        run: |
+          git config user.email "bot@example.com"
+          git config user.name "bot"
+          git add src/dll/vxdll.cpp
+          git diff --cached --quiet && echo "no changes" && exit 0
+          git commit -m "round2: add hook.self_test IPC to vxdll.cpp"
+          git push origin HEAD:runner-live-test
