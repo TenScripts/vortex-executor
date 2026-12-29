@@ -102,7 +102,6 @@ jobs:
         run: |
           if (-not (Test-Path hook_stub_test.out.txt)) { "no output" | Out-File hook_stub_test.out.txt }
           if (-not (Test-Path build_errors.txt)) { "no errors" | Out-File build_errors.txt }
-          git pull --rebase origin hook-test 2>$null
           git add hook_stub_test.out.txt build_errors.txt
           git commit -m "ci: stub test output" 2>$null
           git push origin hook-test 2>$null
