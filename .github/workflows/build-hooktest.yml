@@ -110,14 +110,19 @@ jobs:
 
       - name: Build hook_stub_test only
         shell: pwsh
-        run: cmake --build build --target hook_stub_test --parallel
+        run: |
+          cmake --build build --target hook_stub_test --parallel > build.log 2>&1
+          $ec = $LASTEXITCODE
+          Get-Content build.log | Select-String -Pattern "error|fatal" | Select-Object -First 40
+          if ($ec -ne 0) { throw "build failed: $ec" }
 
       - name: Run hook_stub_test
         shell: pwsh
         run: |
-          & .\build\bin\hook_stub_test.exe | Tee-Object -FilePath hook_stub_test.out.txt
-          Write-Host "EXITCODE=$LASTEXITCODE"
-          if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE" }
+          $out = & .\build\bin\hook_stub_test.exe 2>&1
+          $out | Tee-Object -FilePath hook_stub_test.out.txt
+          Write-Host ($out -join "`n")
+          if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE`n$($out -join "`n")" }
 
       - name: Publish stub test output
         if: always()
