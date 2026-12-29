@@ -1,1 +1,173 @@
-__CHUNK0_PLACEHOLDER__
+param(
+    [Parameter(Mandatory = $true)][string]$VortexExe,
+    [Parameter(Mandatory = $true)][string]$BinDir,
+    [Parameter(Mandatory = $true)][string]$OutDir
+)
+
+# Signs Vortex in with VORTEX_USER/VORTEX_PASS from the environment, joins a
+# public game world, injects the downloaded build-149 executor, runs
+# VxRun.exe --diag and --file test_tree.luau, and leaves all evidence in OutDir.
+
+$ErrorActionPreference = 'Stop'
+$resultDir = Join-Path $OutDir 'live-scan'
+New-Item -ItemType Directory -Force -Path $resultDir | Out-Null
+$report = Join-Path $resultDir 'live-scan.txt'
+$appData = Join-Path $env:LOCALAPPDATA 'Vortex'
+$ipcRoot = Join-Path $env:TEMP 'vortex_exec'
+
+$injector = Join-Path $BinDir 'VxInjector.exe'
+$runner = Join-Path $BinDir 'VxRun.exe'
+$dll = Join-Path $BinDir 'VxDll.dll'
+$testTree = Join-Path $PWD 'tools\runner\test_tree.luau'
+$process = $null
+
+function Log {
+    param([string]$Text)
+    $Text | Tee-Object -FilePath $report -Append | Out-Host
+}
+
+function Save-Shot {
+    param([string]$Name)
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        try {
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bitmap.Save((Join-Path $resultDir $Name), [System.Drawing.Imaging.ImageFormat]::Png)
+        }
+        finally { $graphics.Dispose(); $bitmap.Dispose() }
+        return $true
+    }
+    catch { Log "screenshot $Name failed: $($_.Exception.Message)"; return $false }
+}
+
+function Stop-Vortex {
+    Get-Process -Name 'Vortex' -ErrorAction SilentlyContinue | ForEach-Object {
+        try { Stop-Process -Id $_.Id -Force -ErrorAction Stop } catch {}
+    }
+    Start-Sleep -Milliseconds 1000
+}
+
+function Invoke-Tool {
+    param([string]$Label, [string]$Exe, [string[]]$ToolArgs, [int]$TimeoutSec = 120)
+    Log "`n$ $Exe $($ToolArgs -join ' ')"
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe
+    $psi.Arguments = ($ToolArgs | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    if (-not $p.WaitForExit($TimeoutSec * 1000)) {
+        try { $p.Kill() } catch {}
+        Log "[$Label timed out after ${TimeoutSec}s]"
+        return [pscustomobject]@{ Lines = @('TIMEOUT'); Text = 'TIMEOUT'; ExitCode = -1 }
+    }
+    $stdout = $p.StandardOutput.ReadToEnd()
+    $stderr = $p.StandardError.ReadToEnd()
+    $lines = @()
+    if ($stdout) { $lines += ($stdout -split "`r?`n") }
+    if ($stderr) { $lines += ($stderr -split "`r?`n") | ForEach-Object { "STDERR: $_" } }
+    foreach ($line in $lines) { if ($line -ne '') { Log $line } }
+    Log "[$Label exit=$($p.ExitCode)]"
+    return [pscustomobject]@{ Lines = $lines; Text = ($lines -join "`n"); ExitCode = $p.ExitCode }
+}
+
+function Paste-Text {
+    param([string]$Text)
+    try { Set-Clipboard -Value $Text } catch {}
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('^v')
+    Start-Sleep -Milliseconds 300
+}
+
+function Click-Rel {
+    param([double]$X, [double]$Y)
+    $rect = Get-WindowRect
+    if (-not $rect) { throw 'no window rect' }
+    $px = [int]($rect.Left + $X)
+    $py = [int]($rect.Top + $Y)
+    [RunnerInput]::Click($px, $py)
+    Log "clicked window + ($([math]::Round($X)),$([math]::Round($Y))) screen=($px,$py)"
+}
+
+function Get-WindowRect {
+    $rect = New-Object RECT
+    if ($process -and $process.MainWindowHandle -ne [IntPtr]::Zero -and [RunnerInput]::GetWindowRect($process.MainWindowHandle, [ref]$rect)) {
+        return @{ Left = $rect.Left; Top = $rect.Top; Right = $rect.Right; Bottom = $rect.Bottom }
+    }
+    return $null
+}
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+public static class RunnerInput {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int cmd);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    public static void Click(int x, int y) {
+        SetCursorPos(x, y);
+        Thread.Sleep(200);
+        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(100);
+        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+    }
+    public static void Wheel(int delta, int count) {
+        for (int i = 0; i < count; i++) {
+            mouse_event(0x0800, 0, 0, unchecked((uint)delta), UIntPtr.Zero);
+            Thread.Sleep(150);
+        }
+    }
+    public static void Key(byte vk) {
+        keybd_event(vk, 0, 0, UIntPtr.Zero);
+        Thread.Sleep(100);
+        keybd_event(vk, 0, 2, UIntPtr.Zero);
+    }
+}
+'@
+
+Set-Content -Path $report -Value "Vortex live scan - $((Get-Date).ToUniversalTime().ToString('o'))" -Encoding utf8
+
+$record = [ordered]@{
+    started_at        = (Get-Date).ToUniversalTime().ToString('o')
+    vortex_pid        = $null
+    window_seen       = $false
+    signed_in         = $false
+    joined_game       = $false
+    injector_exit     = $null
+    inject_ok         = $false
+    diag_exit         = $null
+    diag_file         = ''
+    test_tree_exit    = $null
+    test_tree_output  = ''
+    hook_enable_exit  = $null
+    dump_hook_exit    = $null
+    dump_hook_output  = ''
+    alive_at_end      = $false
+    note              = ''
+}
+
+try {
+    if ([string]::IsNullOrWhiteSpace($env:VORTEX_USER) -or [string]::IsNullOrWhiteSpace($env:VORTEX_PASS)) {
+        throw 'VORTEX_USER or VORTEX_PASS is not set'
+    }
+    foreach ($f in @($injector, $runner, $dll)) {
+        if (-not (Test-Path -LiteralPath $f)) { throw "missing executor file: $f" }
+    }
+    if (-not (Test-Path -LiteralPath $testTree)) { throw "missing test_tree.luau: $testTree" }
+
+    Stop-Vortex
+    if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $ipcRoot) { Remove-Item -LiteralPath $ipcRoot -Recurse -Force -ErrorAction SilentlyContinue }
+
+    foreach ($key in @('WGPU_BACKEND', 'WGPU_POWER_PREF', 'WGPU_FORCE_FALLBACK_ADAPTER', 'WGPU_ADAPTER_NAME')) { Remove-Item -Path "Env:$key" -ErrorAction SilentlyContinue
