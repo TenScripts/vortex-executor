@@ -26,10 +26,11 @@ return [pscustomobject]@{Lines=$o;Text=$t;ExitCode=$c}
 }
 function Paste-Text {
 param([string]$Text)
-try { Set-Clipboard -Value $Text } catch {}
-Start-Sleep -Milliseconds 300
+Set-Clipboard -Value $Text
+Start-Sleep -Milliseconds 350
+if ((Get-Clipboard -Raw) -ne $Text) { Log 'WARN clipboard readback mismatch' }
 [System.Windows.Forms.SendKeys]::SendWait('^v')
-Start-Sleep -Milliseconds 300
+Start-Sleep -Milliseconds 350
 }
 function Save-Shot {
 param([string]$Name)
