@@ -69,7 +69,7 @@ int consume_hook_toggle(const std::wstring& dir);
 // Scan the module for references to the guard jump table (RVA 0x54a1640).
 std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size);
 
-// Property getter hook at module_base + 0x2329030 (rcx=instance, rdx=descriptor, r8=arg3).
+// Property getter hook at module_base + 0x23ffd00 (rcx=instance, rdx=descriptor, r8=arg3).
 bool install_property_hook(uintptr_t module_base);
 bool uninstall_property_hook();
 bool property_hook_installed();

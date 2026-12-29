@@ -1225,7 +1225,7 @@ extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* 
 }
 
 // ---------------------------------------------------------------------------
-// Property getter hook (RVA 0x2329030).
+// Property getter hook (RVA 0x23ffd00, BasePart Size getter).
 // Prologue (13 bytes): 56 57 53 48 83 ec 60 48 89 d6 48 89 cf
 //   push rsi; push rdi; push rbx; sub rsp,0x60; mov rsi,rdx; mov rdi,rcx
 // ---------------------------------------------------------------------------
@@ -1234,7 +1234,7 @@ const size_t kPropCap = 4096;
 struct PropEntry {
     uint64_t instance = 0;
     uint32_t type_code = 0;
-    uint64_t rdx = 0, r8 = 0;
+    uint64_t rdx = 0, r8 = 0, caller_rva = 0;
 };
 PropEntry g_prop_buf[kPropCap] = {};
 volatile LONG g_prop_idx = 0;
@@ -1252,7 +1252,7 @@ extern "C" void __fastcall prop_hook_entry(void* instance, void* a2, void* a3, v
 bool install_property_hook(uintptr_t module_base) {
     if (g_prop_installed) return true;
     g_prop_mod_base = module_base;
-    g_prop_target = module_base + 0x2329030;
+    g_prop_target = module_base + 0x23ffd00;
     memcpy(g_prop_orig, reinterpret_cast<void*>(g_prop_target), 13);
     g_prop_tramp = VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!g_prop_tramp) return false;
@@ -1301,6 +1301,7 @@ extern "C" void __fastcall prop_hook_entry(void* instance, void* a2, void* a3, v
         g_prop_buf[slot].type_code = tc;
         g_prop_buf[slot].rdx = reinterpret_cast<uint64_t>(a2);
         g_prop_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);
+        g_prop_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_prop_mod_base;
         if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_prop_type_counts[tc]));
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
@@ -1345,9 +1346,9 @@ std::string dump_hook() {
         for (LONG i = pstart; i < pt; ++i) {
             size_t slot = (static_cast<size_t>(i)) % kPropCap;
             PropEntry& pe = g_prop_buf[slot];
-            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx\n",
+            std::snprintf(b, sizeof(b), "type=%u inst=0x%llx rdx=0x%llx r8=0x%llx caller_rva=0x%llx\n",
                           pe.type_code, (unsigned long long)pe.instance,
-                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8);
+                          (unsigned long long)pe.rdx, (unsigned long long)pe.r8, (unsigned long long)pe.caller_rva);
             e += b;
         }
     }

@@ -304,7 +304,7 @@ DWORD WINAPI worker_thread(LPVOID) {
             if (ht == 1) {
                 HMODULE mod = GetModuleHandleW(nullptr);
                 std::string before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
-                std::string prop_before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2329030);
+                std::string prop_before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x23ffd00);
                 if (!vxb::instance_hook_installed()) {
                     vxb::install_instance_hook(reinterpret_cast<uintptr_t>(mod));
                 }
@@ -315,7 +315,7 @@ DWORD WINAPI worker_thread(LPVOID) {
                 vxb::set_property_hook_enabled(true);
                 vxb::publish_hook_meta(dir);
                 std::string after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
-                std::string prop_after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2329030);
+                std::string prop_after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x23ffd00);
                 vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_patch.txt"),
                                          "guard_before=" + before + "\nguard_after=" + after + "\n"
                                          "prop_before=" + prop_before + "\nprop_after=" + prop_after + "\n");
