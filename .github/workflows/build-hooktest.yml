@@ -17,10 +17,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: hook-test
+          fetch-depth: 0
 
       - name: Restore vx_bridge base
         shell: bash
         run: |
+          git cat-file -e 47725d06a336a28c437950598fb61a40e75df9bf 2>/dev/null || git fetch --depth=1 origin 47725d06a336a28c437950598fb61a40e75df9bf
           git show 47725d06a336a28c437950598fb61a40e75df9bf:src/dll/vx_bridge.cpp > src/dll/vx_bridge.cpp
 
       - name: Patch vx_bridge brace balance
