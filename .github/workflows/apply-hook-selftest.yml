@@ -1,0 +1,127 @@
+name: Apply hook self test patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch and push
+        run: |
+          git config user.name "selftest-bot"
+          git config user.email "selftest-bot@users.noreply.github.com"
+          cat > /tmp/hook_selftest.patch <<'PATCH_END'
+--- a/src/dll/vxdll.cpp
++++ b/src/dll/vxdll.cpp
+@@ -10,6 +10,7 @@
+ 
+ #include <chrono>
+ #include <cstdio>
++#include <cstring>
+ #include <string>
+ 
+ #include "vx_engine.h"
+@@ -56,6 +57,55 @@
+     std::snprintf(buf, sizeof(buf), "0x%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)));
+     return buf;
+ }
++
++// --- hook self test helpers ------------------------------------------------
++std::string hex24(uintptr_t addr) {
++    unsigned char raw[24];
++    SIZE_T got = 0;
++    if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(addr), raw, sizeof(raw), &got) ||
++        got != sizeof(raw)) {
++        return std::string("(unreadable)");
++    }
++    std::string s;
++    char h[4];
++    for (int i = 0; i < 24; ++i) {
++        std::snprintf(h, sizeof(h), "%02x", raw[i]);
++        s += h;
++        if (i + 1 < 24) s += " ";
++    }
++    return s;
++}
++
++std::string hook_self_test_run() {
++    std::string out;
++    HMODULE mod = GetModuleHandleW(nullptr);
++    uintptr_t target = reinterpret_cast<uintptr_t>(mod) + 0x2321420;
++    out += "guard_bytes=" + hex24(target) + "\n";
++    typedef void(__fastcall *GuardFn)(void*, void*, void*, void*);
++    GuardFn fn = reinterpret_cast<GuardFn>(target);
++    unsigned char buf[64];
++    std::memset(buf, 0, sizeof(buf));
++    void* insts[3];
++    insts[0] = nullptr;
++    insts[1] = reinterpret_cast<void*>(static_cast<uintptr_t>(0x10));
++    insts[2] = buf;
++    for (int i = 0; i < 3; ++i) {
++        __try {
++            fn(insts[i], nullptr, nullptr, nullptr);
++            char b[64];
++            std::snprintf(b, sizeof(b), "self_test[%d]=ok\n", i);
++            out += b;
++        } __except (EXCEPTION_EXECUTE_HANDLER) {
++            char b[80];
++            std::snprintf(b, sizeof(b), "self_test[%d]=exception 0x%lx\n", i,
++                          static_cast<unsigned long>(GetExceptionCode()));
++            out += b;
++        }
++    }
++    out += vxb::dump_hook();
++    return out;
++}
++// --- end hook self test helpers --------------------------------------------
+ 
+ void write_status(const std::wstring& dir, const char* state, unsigned long long runs,
+                   unsigned long long last_seq, bool last_ok, double last_ms,
+@@ -216,6 +266,16 @@
+             vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.txt"), dump);
+         }
+ 
++        // On-demand hook self test: hook.self_test file in the IPC dir.
++        {
++            std::wstring st_path = vxipc::path_in_dir(dir, L"hook.self_test");
++            if (vxipc::file_exists(st_path)) {
++                vxipc::delete_file(st_path);
++                std::string st_out = hook_self_test_run();
++                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_self_test.txt"), st_out);
++            }
++        }
++
+         // On-demand hook dump: VxRun.exe --dump-hook writes dump_hook.trigger;
+         // we write dump_hook.txt.
+         if (vxb::consume_dump_hook_trigger(dir)) {
+@@ -227,12 +287,16 @@
+         {
+             int ht = vxb::consume_hook_toggle(dir);
+             if (ht == 1) {
++                HMODULE mod = GetModuleHandleW(nullptr);
++                std::string before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
+                 if (!vxb::instance_hook_installed()) {
+-                    HMODULE mod = GetModuleHandleW(nullptr);
+                     vxb::install_instance_hook(reinterpret_cast<uintptr_t>(mod));
+                 }
+                 vxb::set_instance_hook_enabled(true);
+                 vxb::publish_hook_meta(dir);
++                std::string after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
++                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_patch.txt"),
++                                         "guard_before=" + before + "\nguard_after=" + after + "\n");
+             } else if (ht == -1) {
+                 vxb::set_instance_hook_enabled(false);
+                 vxb::uninstall_instance_hook();
+PATCH_END
+          git apply --verbose -p1 /tmp/hook_selftest.patch
+          git add -A
+          git commit -m "dll: hook self test and guard byte capture"
+          git push origin HEAD:hook-test
