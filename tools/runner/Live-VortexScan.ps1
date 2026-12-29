@@ -1,4 +1,4 @@
-param(
+﻿param(
 [Parameter(Mandatory = $true)][string]$VortexExe,
 [Parameter(Mandatory = $true)][string]$BinDir,
 [Parameter(Mandatory = $true)][string]$OutDir
@@ -99,6 +99,7 @@ act_name_size_exit = $null
 act_color_exit = $null
 act_children_exit = $null
 act_walk_exit = $null
+world_part_exit = $null
 dump_hook_exit = $null
 dump_hook_output = ''
 guard_end = ''
@@ -217,7 +218,8 @@ $acts = @(
 @{ N='name_size'; F='act_name_size.luau' },
 @{ N='color'; F='act_color.luau' },
 @{ N='children'; F='act_children.luau' },
-@{ N='walk'; F='act_walk.luau' }
+@{ N='walk'; F='act_walk.luau' },
+@{ N='world_part'; F='act_world_part.luau' }
 )
 foreach ($a in $acts) {
 if ($a.N -eq 'walk') {
@@ -227,7 +229,9 @@ $hw = Get-VortexWin
 Start-Sleep -Milliseconds 1000
 }
 $af = Join-Path $PSScriptRoot $a.F
-$r = Invoke-Tool -Label ("act_" + $a.N) -Exe $runner -ToolArgs @('--pid', "$($script:proc.Id)", '--file', $af, '--timeout', '10') -SaveName ("act_" + $a.N + ".txt")
+$to = '10'
+if ($a.N -eq 'world_part') { $to = '60' }
+$r = Invoke-Tool -Label ("act_" + $a.N) -Exe $runner -ToolArgs @('--pid', "$($script:proc.Id)", '--file', $af, '--timeout', $to) -SaveName ("act_" + $a.N + ".txt")
 $record[("act_" + $a.N + "_exit")] = $r.ExitCode
 if ($a.N -eq 'walk') { [RunnerInput]::KeyUp(0x57) }
 }
@@ -270,6 +274,6 @@ Copy-Item -Path (Join-Path $pidDir '*') -Destination $ipcOut -Force -ErrorAction
 } catch {}
 Stop-Vortex
 $record | ConvertTo-Json -Depth 6 | Set-Content -Path (Join-Path $script:resultDir 'summary.json') -Encoding utf8
-Log "LIVE_SCAN_SUMMARY pid=$($record.vortex_pid) inject=$($record.injector_exit) sample=$($record.sample_exit) hook_enable=$($record.hook_enable_exit) name_size=$($record.act_name_size_exit) color=$($record.act_color_exit) children=$($record.act_children_exit) walk=$($record.act_walk_exit) dump_hook=$($record.dump_hook_exit) alive=$($record.alive_at_end)"
+Log "LIVE_SCAN_SUMMARY pid=$($record.vortex_pid) inject=$($record.injector_exit) sample=$($record.sample_exit) hook_enable=$($record.hook_enable_exit) name_size=$($record.act_name_size_exit) color=$($record.act_color_exit) children=$($record.act_children_exit) walk=$($record.act_walk_exit) world_part=$($record.act_world_part_exit) dump_hook=$($record.dump_hook_exit) alive=$($record.alive_at_end)"
 if ($record.note) { Log "NOTE: $($record.note)" }
 }
