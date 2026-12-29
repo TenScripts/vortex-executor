@@ -1,0 +1,40 @@
+name: Fix runner-live-test script
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix
+        run: |
+          set -e
+          python3 - <<'PY'
+          p='tools/runner/Live-VortexScan.ps1'
+          s=open(p).read()
+          old="$sample.FileDest = Join-Path $resultDir 'rip_histogram.txt'\n$sample.Text | Set-Content -Path $sample.FileDest -Encoding utf8"
+          new="$sampleDest = Join-Path $resultDir 'rip_histogram.txt'\n$sample.Text | Set-Content -Path $sampleDest -Encoding utf8"
+          assert old in s
+          s=s.replace(old,new,1)
+          open(p,'w').write(s)
+          g='.github/workflows/game-runner.yml'
+          t=open(g).read()
+          t=t.replace('name: VortexExecutor-win64-hooktest28','name: VortexExecutor-win64-hooktest29')
+          t=t.replace('name: VortexExecutor-win64-hooktest27','name: VortexExecutor-win64-hooktest29')
+          t=t.replace('run-id: 52547438929','run-id: 52547823141')
+          t=t.replace('run-id: 52544639474','run-id: 52547823141')
+          open(g,'w').write(t)
+          PY
+          git config user.name fixer
+          git config user.email fixer@users.noreply.github.com
+          git add -A
+          git commit -m "runner: fix sample result save and use hooktest29 artifact"
+          git push origin HEAD:runner-live-test
