@@ -1,5 +1,4 @@
- -and $inj.Text -match 'INJECT_OK')
-if (-not $record.inject_ok) { throw 'injection did not report INJECT_OK' }
+$record.inject_ok) { throw 'injection did not report INJECT_OK' }
 Log 'waiting 20s after inject'
 Start-Sleep -Seconds 20
 Save-Shot '04-after-inject.png'
