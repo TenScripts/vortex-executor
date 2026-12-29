@@ -1219,7 +1219,8 @@ extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* 
         if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));
     }
     typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
-    ((TrampFn)g_hook_tramp)(instance, a2, a3, a4);
+    __try { ((TrampFn)g_hook_tramp)(instance, a2, a3, a4); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
 void publish_hook_meta(const std::wstring& dir) {
