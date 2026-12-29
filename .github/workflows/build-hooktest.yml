@@ -86,9 +86,13 @@ jobs:
       - name: Run hook_stub_test
         shell: pwsh
         run: |
+          if (-not (Test-Path .\build\bin\hook_stub_test.exe)) { Write-Host "EXE MISSING"; Get-ChildItem .\build\bin; throw "exe missing" }
           $out = & .\build\bin\hook_stub_test.exe 2>&1
-          $out | Tee-Object -FilePath hook_stub_test.out.txt
-          if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE`n$($out -join "`n")" }
+          $code = $LASTEXITCODE
+          Write-Host "EXITCODE=$code"
+          $out | ForEach-Object { Write-Host $_ }
+          $out | Out-File -FilePath hook_stub_test.out.txt -Encoding utf8
+          if ($code -ne 0) { throw "hook_stub_test failed: $code`n$($out -join "`n")" }
 
       - name: Publish stub test output
         if: always()
