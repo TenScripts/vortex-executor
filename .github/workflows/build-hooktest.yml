@@ -56,6 +56,13 @@ jobs:
           else:
               print('tramp already patched or pattern not found')
 
+          # Wrap recording block in __try.
+          s = open(p).read()
+          s = s.replace('    if (g_hook_enabled) {\n', '    if (g_hook_enabled) { __try {\n', 1)
+          s = s.replace('        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    }\n', '        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));\n    } __except (EXCEPTION_EXECUTE_HANDLER) {}\n', 1)
+          open(p, 'w').write(s)
+          print('recording guard patched')
+
           # Wrap the trampoline call so a bad tramp cannot crash the host.
           s = open(p).read()
           old2 = '''    typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
@@ -74,7 +81,7 @@ jobs:
           git config user.name "fuji4u"
           if ! git diff --quiet; then
             git add src/dll/vx_bridge.cpp
-            git commit -m "fix: rebuild trampoline with absolute R8 base"
+            git commit -m "fix: wrap hook recording in try/except"
             git push origin hook-test
           else
             echo "no changes to commit"
