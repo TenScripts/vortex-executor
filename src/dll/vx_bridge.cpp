@@ -58,9 +58,9 @@ size_t module_size(HMODULE mod) {
     if (!mod) return 0;
     __try {
         const unsigned char* base = reinterpret_cast<const unsigned char*>(mod);
-        const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADR>(base);
+        const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
         if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
-        const IMAGE_NT_HEADERS64* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(Base + dos->e_lfanew);
+        const IMAGE_NT_HEADERS64* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
         if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
         return nt->OptionalHeader.SizeOfImage;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -70,9 +70,9 @@ size_t module_size(HMODULE mod) {
 
 bool read_mem(const void* addr, void* out, size_t n) {
     if (!addr || !out || n == 0) return false;
-    SIZE_T read = 0;
-    if (!ReadProcessMemory(GetCurrentProcess(), addr, out, n, &read)) return false;
-    return read == n;
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), addr, out, n, &got)) return false;
+    return got == n;
 }
 
 std::string read_cstr_probed(uintptr_t addr, size_t max) {
@@ -87,7 +87,7 @@ std::string read_cstr_probed(uintptr_t addr, size_t max) {
 
 std::string hex_dump(uintptr_t addr, size_t n) {
     unsigned char raw[64];
-    if (!read_mem(reinterpret_cast<const void*>(addr), raw, n)) return "unreadable";
+    if (!read_mem(reinterpret_cast<const void*>(addr), raw, n)) return "(unreadable)";
     std::string s;
     for (size_t i = 0; i < n; ++i) {
         char h[4];
@@ -103,7 +103,7 @@ struct Region {
     uintptr_t base = 0;
     size_t size = 0;
     DWORD type = 0;
-    DRWORD prot = 0;
+    DWORD prot = 0;
     int bucket = 0;  // 0 = private writable heap, 1 = image writable .data
     size_t candidates = 0;
     size_t name_refs = 0;
@@ -144,7 +144,7 @@ void collect_regions(uintptr_t mb, size_t msz, std::vector<Region>& out, Counter
         } else {
             ++c.reserved;
         }
-        unsigned char* next = reinterpret_cast<unsigned char*>(Base + size);
+        unsigned char* next = reinterpret_cast<unsigned char*>(base + size);
         if (next <= cur) break;
         cur = next;
     }
@@ -166,7 +166,7 @@ struct LuaProbe {
 
 int bits(int v) { int n = 0; while (v) { n += v & 1; v >>= 1; } return n; }
 
-UaProbe probe_layout(uintptr_t cand, int layout, uintptr_t mb, size_t msz) {
+LuaProbe probe_layout(uintptr_t cand, int layout, uintptr_t mb, size_t msz) {
     LuaProbe p;
     p.layout = layout;
     const size_t s = (layout == 1) ? 0 : 8;
@@ -185,46 +185,46 @@ UaProbe probe_layout(uintptr_t cand, int layout, uintptr_t mb, size_t msz) {
     int32_t stacksize = 0;
     std::memcpy(&stacksize, hdr + s + 0x48, 4);
 
-    if (p.tt == kThreadTag) r.score |= 1;
-    if (p.status <= 6) r.score |= 2;
+    if (p.tt == kThreadTag) p.score |= 1;
+    if (p.status <= 6) p.score |= 2;
 
     if (p.g) {
         unsigned char gb[0x20];
         if (read_mem(reinterpret_cast<const void*>(p.g), gb, sizeof(gb))) {
-            r.score |= 4;
+            p.score |= 4;
             uint32_t nuse = 0;
             uintptr_t frealloc = 0;
             std::memcpy(&nuse, gb + 0x08, 4);
             std::memcpy(&frealloc, gb + 0x10, 8);
             if (frealloc >= mb && frealloc < mb + msz && nuse > 0 && nuse < 1000000) {
-                r.score |= 32;
-                r.frealloc_in_module = true;
+                p.score |= 32;
+                p.frealloc_in_module = true;
             }
         }
     }
     if (p.base_ci && p.end_ci && p.ci >= p.base_ci && p.ci < p.end_ci &&
         (p.base_ci & 7) == 0 && (p.end_ci & 7) == 0 && (p.end_ci - p.base_ci) < 0x100000)
-        r.score |= 8;
+        p.score |= 8;
     if (p.stack && p.stack_last >= p.stack && p.top >= p.stack && p.top <= p.stack_last + 0x100 &&
         stacksize > 0 && stacksize < 1000000 &&
         (p.stack_last - p.stack) <= static_cast<size_t>(stacksize) * 16 + 0x100)
-        r.score |= 16;
+        p.score |= 16;
 
-    bool core = (r.score & 4) && (r.score & 8) && (r.score & 16);
-    r.strong = core && (r.tt == kThreadTag);
-    if (core && r.g) {
+    bool core = (p.score & 4) && (p.score & 8) && (p.score & 16);
+    p.strong = core && (p.tt == kThreadTag);
+    if (core && p.g) {
         unsigned char gb[kGlobalStateSize];
-        if (read_mem(reinterpret_cast<const void*>(rg)), gb, sizeof(gb))) {
+        if (read_mem(reinterpret_cast<const void*>(p.g), gb, sizeof(gb))) {
             for (size_t off = 0; off + 8 <= sizeof(gb); off += 8) {
                 uintptr_t v = 0;
                 std::memcpy(&v, gb + off, 8);
-                if (v == cand) { r.selfref = true; r.selfref_off = off; break; }
+                if (v == cand) { p.selfref = true; p.selfref_off = off; break; }
             }
         }
     }
-    if (r.strong || core) {
-        r.conf = 40 + 10 * bits(r.score) + (r.selfref ? 20 : 0) + (r.frealloc_in_module ? 5 : 0);
-        if (r.conf > 95) r.conf = 95;
+    if (p.strong || core) {
+        p.conf = 40 + 10 * bits(p.score) + (p.selfref ? 20 : 0) + (p.frealloc_in_module ? 5 : 0);
+        if (p.conf > 95) p.conf = 95;
     }
     return p;
 }
@@ -264,20 +264,20 @@ bool is_known_name(const std::string& s) {
     return false;
 }
 
-struct NameRef { uintptr_t loc = 0; target = 0; std::string name; };
-struct Anchor { uintptr_t loc = 0; target = 0; const char* near_sym = ""; };
+struct NameRef { uintptr_t loc = 0, target = 0; std::string name; };
+struct Anchor { uintptr_t loc = 0, target = 0; const char* near_sym = ""; };
 
 void progress(const std::string& text) {
-    const std::wstring dir = vxipc::dar_for_pid(GetCurrentProcessId());
+    const std::wstring dir = vxipc::dir_for_pid(GetCurrentProcessId());
     vxipc::ensure_dir(dir);
-    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L.diag.progress"), text);
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.progress"), text);
 }
 
 }  // namespace
 
 ScanResult scan() {
     ScanResult r;
-    HMODULE mod = GetModuleHandle(NULL);
+    HMODULE mod = GetModuleHandleW(nullptr);
     r.module_base = mod;
     r.module_size = module_size(mod);
     if (!mod || r.module_size == 0) {
@@ -288,219 +288,1025 @@ ScanResult scan() {
 
     progress("phase: enumerate regions\n");
 
-    const uintptr_t mb = reinterpret_cast<uintptr_t>[Ù
-NÂˆÛÛœİÚ^™Wİ\ŞˆH‹›[Ù[WÜÚ^™NÂˆÛÛœİZ[—İÛ\İ\—Ø˜\ÙHHXˆ
-ÈĞÛ\İ\”˜NÂˆÛÛœİZ[—İÛ\İ\—Ù[™HÛ\İ\—Ø˜\ÙH
-ÈĞÛ\İ\”Ú^™NÂˆÛÛœİZ[—İİX\™ÜİˆHXˆ
-ÈÑİX\™İ”˜NÂˆÛÛœİSÓ‘ÓÓ‘Èİ\İXÚÈHÙ]XÚĞÛİ[
+    const uintptr_t mb = reinterpret_cast<uintptr_t>(mod);
+    const size_t msz = r.module_size;
+    const uintptr_t cluster_base = mb + kClusterRva;
+    const uintptr_t cluster_end = cluster_base + kClusterSize;
+    const uintptr_t guard_str = mb + kGuardStrRva;
+    const ULONGLONG start_tick = GetTickCount64();
+    const ULONGLONG deadline = start_tick + kBudgetMs;
+    auto time_left = [&]() -> bool { return GetTickCount64() < deadline; };
 
-NÂˆÛÛœİSÓ‘ÓÓ‘ÈXY[™HHİ\İXÚÈ
-ÈĞYÙ]\ÎÂˆ]]È[YWÛYHÉ—J
-HOˆ›ÛÛÈ™]\›ˆÙ]XÚĞÛİ[
+    std::vector<Region> regions;
+    Counters c;
+    collect_regions(mb, msz, regions, c);
 
-HXY[™NÈNÂ‚ˆİ™XİÜ™YÚ[Ûˆ™YÚ[ÛœÎÂˆÛİ[\œÈÎÂˆÛÛXİÜ™YÚ[ÛœÊX‹\Ş‹™YÚ[ÛœËÊNÂ‚ˆÚ^™Wİ]\×Ü™XYHÛÜ™×ØÚXÚÙYHÂˆ›ÛÛ[YYÛİ]H˜[ÙNÂˆİ™XİÜ[œÚYÛ™YÚ\ˆYŠĞÚ[šÊNÂ‚ˆËÈ\ÜÈNˆÚX\[˜ÚÜœÈ
-ÛÙHÚ[\œÈ™X\ˆXWÛ™]Üİ]KÛXWÜ™\İ[YH[™ˆËÈÚ[\œÈ[ÈH[œİ[˜ÙK[˜[YHİš[™ÈÛ\İ\ˆÜˆHİX\™İš[™ÊK‚ˆ›ÙÜ™\ÜÊœ\ÙNˆ\ÜÈH[˜ÚÜœ×ˆŠNÂˆİ™XİÜ[˜ÚÜˆ[˜ÚÜœÎÂˆİ™XİÜ˜[YT™Yˆ˜[YWÜ™YœÎÂˆÚ^™WİÛ\İ\—Ü™YœÈHİX\™Ü™YœÈHÂ‚ˆ›Üˆ
-Ú^™WİšHHÈšH™YÚ[ÛœËœÚ^™J
-H	‰ˆ[YWÛY
+    size_t bytes_read = 0, words_checked = 0;
+    bool timed_out = false;
+    std::vector<unsigned char> buf(kChunk);
 
-NÈ
-ÊÜšJHÂˆ™YÚ[Û‰ˆ™ÈH™YÚ[ÛœÖÜšWNÂˆÛÛœİÚ^™WİœŞˆH™ËœÚ^™Hˆ
-]HÌ
-HÈ
-]HÌ
-Hˆ™ËœÚ^™NÂˆ›Üˆ
-Ú^™WİÙ™ˆHÈÙ™ˆ
-ÈHœŞˆ	‰ˆ[YWÛY
+    // Pass 1: cheap anchors (code pointers near lua_newstate/lua_resume and
+    // pointers into the instance-name string cluster or the guard string).
+    progress("phase: pass 1 anchors\n");
+    std::vector<Anchor> anchors;
+    std::vector<NameRef> name_refs;
+    size_t cluster_refs = 0, guard_refs = 0;
 
-NÈÙ™ˆ
-ÏHĞÚ[šÊHÂˆÚ^™WİˆH
-İ›Z[ŠJĞÚ[šËœŞˆHÙ™ŠH	ˆœİ]X×ØØ\İÚ^™WİŠÊNÂˆYˆ
-ˆ
-Hœ™XZÎÂˆYˆ
-\™XYÛY[J™Z[\œ™]ØØ\İÛÛœİ›ÚY
-Š™Ë˜˜\ÙH
-ÈÙ™ŠKY‹™]J
-KŠJHÛÛ[YNÂˆ]\×Ü™XY
-ÏHÂˆ›Üˆ
-Ú^™WİHHÈH
-ÈHÈH
-ÏH
-HÂˆZ[—İˆHÂˆİ›Y[XÜJ	‹Y‹™]J
-H
-ÈK
-NÂˆYˆ
-]ŠHÛÛ[YNÂˆ
-ÊİÛÜ™×ØÚXÚÙYÂˆYˆ
-ˆHXˆ
-ÈÓX[™]Üİ]T˜HHL	‰ˆˆHXˆ
-ÈÓX[™]Üİ]T˜H
-ÈL
-HÂˆYˆ
-[˜ÚÜœËœÚ^™J
-HŒ
-H[˜ÚÜœËœ\ÚØ˜XÚÊÈ™Ë˜˜\ÙH
-ÈÙ™ˆ
-ÈK‹›XWÛ™]Üİ]HˆJNÂˆH[ÙHYˆ
-ˆHXˆ
-ÈÓXT™\İ[YT˜HHL	‰ˆˆHXˆ
-ÈÓXT™\İ[YT˜H
-ÈL
-HÂˆYˆ
-[˜ÚÜœËœÚ^™J
-HŒ
-H[˜ÚÜœËœ\ÚØ˜XÚÊÈ™Ë˜˜\ÙH
-ÈÙ™ˆ
-ÈK‹›XWÜ™\İ[YHˆJNÂˆH[ÙHYˆ
-ˆHÛ\İ\—Ø˜\ÙH	‰ˆˆÛ\İ\—Ù[™
-HÂˆ
-ÊØÛ\İ\—Ü™YœÎÂˆ™Ë›˜[YWÜ™YœÊÊÎÂˆYˆ
-˜[YWÜ™YœËœÚ^™J
-H
-H˜[YWÜ™YœËœ\ÚØ˜XÚÊÈ™Ë˜˜\ÙH
-ÈÙ™ˆ
-ÈK‹™XYØÜİ—Ü›Ø™Y
-‹ÌŠHJNÂˆH[ÙHYˆ
-ˆOHİX\™ÜİŠHÂˆ
-ÊÙİX\™Ü™YœÎÂˆBˆBˆBˆB‚ˆËÈ\ÜÈˆXWÔİ]HØ[™Y]\ËˆHÚX\YÈÚXÚÈ™Z™XİÈ[ÜİÚ[\œË‚ˆ›ÙÜ™\ÜÊœ\ÙNˆ\ÜÈˆXWÔİ]WˆŠNÂˆİXİØ[™ÈZ[—İYÈXT›Ø™HÈNÂˆİ™XİÜØ[™ˆØ[™NÂˆİ™XİÜØ[™ˆ™X\—ÛZ\ÜÙ\ÎÂˆÚ^™WİØ[™Y]\×ÜÙY[ˆHÛÜ™ÌˆHÂ‚ˆİ™XİÜİœZ\Z[—İZ[—İˆ˜[™Ù\ÎÂˆ˜[™Ù\Ëœ™\Ù\™J™YÚ[ÛœËœÚ^™J
-JNÂˆ›Üˆ
-ÛÛœİ™YÚ[Û‰ˆ™Èˆ™YÚ[ÛœÊH˜[™Ù\Ëœ\ÚØ˜XÚÊÈ™Ë˜˜\ÙK™Ë˜˜\ÙH
-È™ËœÚ^™HJNÂˆİœÛÜ
-˜[™Ù\Ë˜™YÚ[Š
-K˜[™Ù\Ë™[™
+    for (size_t ri = 0; ri < regions.size() && time_left(); ++ri) {
+        Region& rg = regions[ri];
+        const size_t rsz = rg.size > (1u << 30) ? (1u << 30) : rg.size;
+        for (size_t off = 0; off + 8 <= rsz && time_left(); off += kChunk) {
+            size_t n = (std::min)(kChunk, rsz - off) & ~static_cast<size_t>(7);
+            if (n < 8) break;
+            if (!read_mem(reinterpret_cast<const void*>(rg.base + off), buf.data(), n)) continue;
+            bytes_read += n;
+            for (size_t i = 0; i + 8 <= n; i += 8) {
+                uintptr_t v = 0;
+                std::memcpy(&v, buf.data() + i, 8);
+                if (!v) continue;
+                ++words_checked;
+                if (v >= mb + kLuaNewstateRva - 0x1000 && v <= mb + kLuaNewstateRva + 0x1000) {
+                    if (anchors.size() < 20) anchors.push_back({ rg.base + off + i, v, "lua_newstate" });
+                } else if (v >= mb + kLuaResumeRva - 0x1000 && v <= mb + kLuaResumeRva + 0x1000) {
+                    if (anchors.size() < 20) anchors.push_back({ rg.base + off + i, v, "lua_resume" });
+                } else if (v >= cluster_base && v < cluster_end) {
+                    ++cluster_refs;
+                    rg.name_refs++;
+                    if (name_refs.size() < 400) name_refs.push_back({ rg.base + off + i, v, read_cstr_probed(v, 32) });
+                } else if (v == guard_str) {
+                    ++guard_refs;
+                }
+            }
+        }
+    }
 
-JNÂˆ]]È[—Ü˜[™Ù\ÈHÉ—JZ[—İŠHOˆ›ÛÛÂˆ]]È]Hİ\\—Ø›İ[™
-˜[™Ù\Ë˜™YÚ[Š
-K˜[™Ù\Ë™[™
+    // Pass 2: lua_State candidates.  A cheap tag check rejects most pointers.
+    progress("phase: pass 2 lua_State\n");
+    struct Cand { uintptr_t addr; LuaProbe p; };
+    std::vector<Cand> cands;
+    std::vector<Cand> near_misses;
+    size_t candidates_seen = 0, words2 = 0;
 
-K‹ˆ×JZ[—İ˜[ÛÛœİİœZ\Z[—İZ[—İ‰ˆ™ÊHÈ™]\›ˆ˜[™Ë™š\œİÈJNÂˆYˆ
-]OH˜[™Ù\Ë˜™YÚ[Š
-JH™]\›ˆ˜[ÙNÂˆKZ]Âˆ™]\›ˆˆH]O™š\œİ	‰ˆˆ]OœÙXÛÛ™ÂˆNÂ‚ˆÛÛœİÚ^™WİÙY[—Øš]ÈHŒÂˆİ™XİÜZ[—İˆÙY[Šİ]X×ØØ\İÚ^™WİŠJHÙY[—Øš]Ë
-NÂˆÛÛœİZ[—İÙY[—ÛX\ÚÈH
-İ]X×ØØ\İZ[—İŠJHÙY[—Øš]ÊHHNÂˆ]]ÈX\š×ÜÙY[ˆHÉ—JZ[—İŠHOˆ›ÛÛÂˆZ[—İH
-ˆˆÊH	ˆÙY[—ÛX\ÚÎÂˆ›Üˆ
-[ÈHÈÈÈ
-ÊÚÊHÂˆZ[—İİ\ˆHÙY[–Ê
-ÈÊH	ˆÙY[—ÛX\Ú×NÂˆYˆ
-İ\ˆOHŠH™]\›ˆ˜[ÙNÂˆYˆ
-İ\ˆOH
-HÈÙY[–Ê
-ÈÊH	ˆÙY[—ÛX\Ú×HHÈ™]\›ˆYNÈBˆBˆ™]\›ˆ˜[ÙNÂˆNÂ‚ˆSÓ‘ÓÓ‘È\İÜ›ÙÈHÙ]XÚĞÛİ[
+    std::vector<std::pair<uintptr_t, uintptr_t>> ranges;
+    ranges.reserve(regions.size());
+    for (const Region& rg : regions) ranges.push_back({ rg.base, rg.base + rg.size });
+    std::sort(ranges.begin(), ranges.end());
+    auto in_ranges = [&](uintptr_t v) -> bool {
+        auto it = std::upper_bound(ranges.begin(), ranges.end(), v,
+            [](uintptr_t val, const std::pair<uintptr_t, uintptr_t>& rg) { return val < rg.first; });
+        if (it == ranges.begin()) return false;
+        --it;
+        return v >= it->first && v < it->second;
+    };
 
-NÂˆ›Üˆ
-Ú^™WİšHHÈšH™YÚ[ÛœËœÚ^™J
-H	‰ˆ[YWÛY
+    const size_t seen_bits = 20;
+    std::vector<uintptr_t> seen(static_cast<size_t>(1) << seen_bits, 0);
+    const uintptr_t seen_mask = (static_cast<uintptr_t>(1) << seen_bits) - 1;
+    auto mark_seen = [&](uintptr_t v) -> bool {
+        uintptr_t h = (v >> 3) & seen_mask;
+        for (int k = 0; k < 8; ++k) {
+            uintptr_t cur = seen[(h + k) & seen_mask];
+            if (cur == v) return false;
+            if (cur == 0) { seen[(h + k) & seen_mask] = v; return true; }
+        }
+        return false;
+    };
 
-NÈ
-ÊÜšJHÂˆ™YÚ[Û‰ˆ™ÈH™YÚ[ÛœÖÜšWNÂˆÛÛœİÚ^™WİœŞˆH™ËœÚ^™Hˆ
-]HÌ
-HÈ
-]HÌ
-Hˆ™ËœÚ^™NÂˆ›Üˆ
-Ú^™WİÙ™ˆHÈÙ™ˆ
-ÈHœŞˆ	‰ˆ[YWÛY
+    ULONGLONG last_prog = GetTickCount64();
+    for (size_t ri = 0; ri < regions.size() && time_left(); ++ri) {
+        Region& rg = regions[ri];
+        const size_t rsz = rg.size > (1u << 30) ? (1u << 30) : rg.size;
+        for (size_t off = 0; off + 8 <= rsz && time_left(); off += kChunk) {
+            size_t n = (std::min)(kChunk, rsz - off) & ~static_cast<size_t>(7);
+            if (n < 8) break;
+            if (!read_mem(reinterpret_cast<const void*>(rg.base + off), buf.data(), n)) continue;
+            bytes_read += n;
+            for (size_t i = 0; i + 8 <= n; i += 8) {
+                uintptr_t v = 0;
+                std::memcpy(&v, buf.data() + i, 8);
+                if (v < 0x10000ULL || v > 0x7FFFFFFFFFFFULL) continue;
+                if (v & 7ULL) continue;
+                ++words2;
+                if (!in_ranges(v) || !mark_seen(v)) continue;
+                ++candidates_seen;
+                unsigned char tag[16];
+                if (!read_mem(reinterpret_cast<const void*>(v), tag, sizeof(tag))) continue;
+                if (tag[0] != kThreadTag && tag[8] != kThreadTag) continue;
+                LuaProbe p = probe_lua_state(v, mb, msz);
+                if (p.strong) {
+                    cands.push_back({ v, p });
+                    rg.candidates++;
+                    if (cands.size() >= 16) goto pass2_done;
+                } else if ((p.score & 4) && ((p.score & 8) || (p.score & 16))) {
+                    if (near_misses.size() < 300) near_misses.push_back({ v, p });
+                }
+            }
+            if (GetTickCount64() - last_prog >= 3000) {
+                last_prog = GetTickCount64();
+                char line[192];
+                std::snprintf(line, sizeof(line),
+                    "phase: pass 2 lua_State, read %.1f MB, %llu words, %llu candidates, %llu strong\n",
+                    static_cast<double>(bytes_read) / (1024.0 * 1024.0),
+                    static_cast<unsigned long long>(words2),
+                    static_cast<unsigned long long>(candidates_seen),
+                    static_cast<unsigned long long>(cands.size()));
+                progress(line);
+            }
+        }
+    }
+pass2_done:
+    if (!time_left()) timed_out = true;
 
-NÈÙ™ˆ
-ÏHĞÚ[šÊHÂˆÚ^™WİˆH
-İ›Z[ŠJĞÚ[šËœŞˆHÙ™ŠH	ˆœİ]X×ØØ\İÚ^™WİŠÊNÂˆYˆ
-ˆ
-Hœ™XZÎÂˆYˆ
-\™XYÛY[J™Z[\œ™]ØØ\İÛÛœİ›ÚY
-Š™Ë˜˜\ÙH
-ÈÙ™ŠKY‹™]J
-KŠJHÛÛ[YNÂˆ]\×Ü™XY
-ÏHÂˆ›Üˆ
-Ú^™WİHHÈH
-ÈHÈH
-ÏH
-HÂˆZ[—İˆHÂˆİ›Y[XÜJ	‹Y‹™]J
-H
-ÈK
-NÂˆYˆ
-ˆLSˆˆÑ‘‘‘‘‘‘‘‘‘‘•S
-HÛÛ[YNÂˆYˆ
-ˆ	ˆÕSS
-HÛÛ[YNÂˆ
-ÊİÛÜ™ÌÂˆYˆ
-Z[—Ü˜[™Ù\ÊŠH[X\š×ÜÙY[ŠŠJHÛÛ[YNÂˆ
-ÊØØ[™Y]\×ÜÙY[Âˆ[œÚYÛ™YÚ\ˆYÖÌM—NÂˆYˆ
-\™XYÛY[J™Z[\œ™]ØØ\İÛÛœİ›ÚY
-ŠŠKYËÚ^™[ÙŠYÊJJHÛÛ[YNÂˆYˆ
-YÖÌHOHÕ™XYYÈ	‰ˆYÖÎHOHÕ™XYYÊHÛÛ[YNÂˆXT›Ø™HH›Ø™WÛXWÜİ]J‹X‹\ŞŠNÂˆYˆ
-œİ›Û™ÊHÂˆØ[™Ëœ\ÚØ˜XÚÊÈ‹JNÂˆ™Ë˜Ø[™Y]\ÊÊÎÂˆYˆ
-Ø[™ËœÚ^™J
-HHMŠHÛİÈ\ÜÌ—ÙÛ™NÂˆH[ÙHYˆ
+    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.p.conf > b.p.conf; });
+    std::sort(near_misses.begin(), near_misses.end(), [](const Cand& a, const Cand& b) { return bits(a.p.score) > bits(b.p.score); });
 
-œØÛÜ™H	ˆ
-H	‰ˆ
+    if (!cands.empty()) {
+        r.lua_state_candidate = reinterpret_cast<void*>(cands[0].addr);
+        r.lua_state_confidence = cands[0].p.conf;
+    }
 
-œØÛÜ™H	ˆ
-H
-œØÛÜ™H	ˆMŠJJHÂˆYˆ
-™X\—ÛZ\ÜÙ\ËœÚ^™J
-HÌ
-H™X\—ÛZ\ÜÙ\Ëœ\ÚØ˜XÚÊÈ‹JNÂˆBˆBˆYˆ
-Ù]XÚĞÛİ[
+    // Pass 3: group instance-name references by 32-byte base.
+    progress("phase: pass 3 instance names\n");
+    struct Inst { uintptr_t base; std::string name; size_t name_offset; int hits, names_near; };
+    std::vector<Inst> insts;
+    size_t named_refs = 0;
+    for (const NameRef& nr : name_refs) {
+        if (!is_known_name(nr.name)) continue;
+        ++named_refs;
+        uintptr_t base = nr.loc & ~static_cast<uintptr_t>(31);
+        bool found = false;
+        for (Inst& ic : insts) {
+            if (ic.base == base) {
+                ic.hits++;
+                if (ic.name.empty()) { ic.name = nr.name; ic.name_offset = nr.loc - base; }
+                found = true;
+                break;
+            }
+        }
+        if (!found) insts.push_back({ base, nr.name, nr.loc - base, 1, 0 });
+    }
+    for (Inst& ic : insts) {
+        std::vector<std::string> names;
+        for (const NameRef& nr : name_refs) {
+            if (!is_known_name(nr.name)) continue;
+            uintptr_t d = nr.loc > ic.base ? nr.loc - ic.base : ic.base - nr.loc;
+            if (d >= 0x200) continue;
+            bool dup = false;
+            for (const std::string& s : names) if (s == nr.name) { dup = true; break; }
+            if (!dup) names.push_back(nr.name);
+        }
+        ic.names_near = static_cast<int>(names.size());
+    }
+    std::sort(insts.begin(), insts.end(), [](const Inst& a, const Inst& b) {
+        if (a.names_near != b.names_near) return a.names_near > b.names_near;
+        return a.hits > b.hits;
+    });
 
-HH\İÜ›ÙÈHÌ
-HÂˆ\İÜ›ÙÈHÙ]XÚĞÛİ[
+    auto find_inst = [&](const char* want) -> uintptr_t {
+        for (const Inst& ic : insts) if (ic.name == want) return ic.base;
+        return 0;
+    };
+    uintptr_t game_p = find_inst("DataModel"), players_p = find_inst("Players");
+    uintptr_t lp_p = find_inst("LocalPlayer"), chr_p = find_inst("Character");
+    uintptr_t hum_p = find_inst("Humanoid");
+    if (game_p) { r.game_ptr = reinterpret_cast<void*>(game_p); r.game_confidence = 40; }
+    if (players_p) { r.players_ptr = reinterpret_cast<void*>(players_p); r.players_confidence = 40; }
+    if (lp_p) { r.local_player_ptr = reinterpret_cast<void*>(lp_p); r.local_player_confidence = 40; }
+    if (chr_p) { r.character_ptr = reinterpret_cast<void*>(chr_p); r.character_confidence = 40; }
+    if (hum_p) { r.humanoid_ptr = reinterpret_cast<void*>(hum_p); r.humanoid_confidence = 40; }
 
-NÂˆÚ\ˆ[™VÌNL—NÂˆİœÛœš[Š[™KÚ^™[ÙŠ[™JKˆœ\ÙNˆ\ÜÈˆXWÔİ]K™XY	KŒYˆP‹	[HÛÜ™Ë	[HØ[™Y]\Ë	[Hİ›Û™×ˆ‹ˆİ]X×ØØ\İİX›OŠ]\×Ü™XY
-HÈ
-LŒ
-ˆLŒ
-Kˆİ]X×ØØ\İ[œÚYÛ™YÛ™ÈÛ™ÏŠÛÜ™ÌŠKˆİ]X×ØØ\İ[œÚYÛ™YÛ™ÈÛ™ÏŠØ[™Y]\×ÜÙY[ŠKˆİ]X×ØØ\İ[œÚYÛ™YÛ™ÈÛ™ÏŠØ[™ËœÚ^™J
-JJNÂˆ›ÙÜ™\ÜÊ[™JNÂˆBˆBˆBœ\ÜÌ—ÙÛ™N‚ˆYˆ
-][YWÛY
+    if (hum_p) {
+        for (size_t off = 0; off + 8 <= 512; off += 8) {
+            uint64_t raw = 0;
+            if (!read_mem(reinterpret_cast<const void*>(hum_p + off), &raw, 8)) continue;
+            double d = 0.0;
+            std::memcpy(&d, &raw, 8);
+            if (d == 16.0) {
+                r.walkspeed = 16.0; r.walkspeed_ok = true; r.walkspeed_confidence = 30;
+                break;
+            }
+        }
+    }
 
-JH[YYÛİ]HYNÂ‚ˆİœÛÜ
-Ø[™Ë˜™YÚ[Š
-KØ[™Ë™[™
+    if (cands.empty() && cluster_refs == 0) r.reason = "no lua_State candidate and no instance-name string refs";
+    else if (cands.empty()) r.reason = "instance-name string refs found but no strong lua_State candidate";
+    else if (cluster_refs == 0) r.reason = "lua_State candidate found but no instance-name string refs";
+    else r.reason = "scan complete: " + std::to_string(cands.size()) + " lua_State candidate(s), " +
+                    std::to_string(cluster_refs) + " instance-name ref(s)";
+    if (timed_out) r.reason += " (time budget hit)";
 
-K×JÛÛœİØ[™	ˆKÛÛœİØ[™	ˆŠHÈ™]\›ˆKœ˜ÛÛ™ˆˆ‹œ˜ÛÛ™ÈJNÂˆİœÛÜ
-™X\—ÛZ\ÜÙ\Ë˜™YÚ[Š
-K™X\—ÛZ\ÜÙ\Ë™[™
+    // Evidence.
+    std::string& e = r.evidence;
+    auto add = [&](const std::string& line) {
+        if (e.size() + line.size() < kMaxEvidence) e += line;
+    };
+    char b[512];
+    const ULONGLONG elapsed = GetTickCount64() - start_tick;
+    std::snprintf(b, sizeof(b),
+        "module_base=%s module_size=0x%llx regions_scanned=%llu bytes_scanned=%llu ptrs_checked=%llu timed_out=%d elapsed_ms=%llu\n",
+        hex_ptr(r.module_base).c_str(), static_cast<unsigned long long>(r.module_size),
+        static_cast<unsigned long long>(regions.size()), static_cast<unsigned long long>(bytes_read),
+        static_cast<unsigned long long>(words_checked + words2), timed_out ? 1 : 0,
+        static_cast<unsigned long long>(elapsed));
+    add(b);
+    std::snprintf(b, sizeof(b),
+        "scan_plan=private_rw_then_image_rw regions_total=%llu committed=%llu private_rw=%llu image_rw=%llu mapped_skipped=%llu readonly_skipped=%llu guard_skipped=%llu reserved_skipped=%llu other_skipped=%llu\n",
+        (unsigned long long)c.total, (unsigned long long)c.committed, (unsigned long long)c.private_rw,
+        (unsigned long long)c.image_rw, (unsigned long long)c.mapped, (unsigned long long)c.readonly,
+        (unsigned long long)c.guard, (unsigned long long)c.reserved, (unsigned long long)c.other);
+    add(b);
 
-K×JÛÛœİØ[™	ˆKÛÛœİØ[™	ˆŠHÈ™]\›ˆš]ÊKœ˜ØÛÜ™JHˆš]Ê‹œ˜ÛÜ™JNÈJNÂ‚ˆYˆ
-XØ[™Ëš\Ù[\J
-JHÂˆ‹›XWÜİ]WØØ[™Y]HH™Z[\œ™]ØØ\İ›ÚY
-ŠØ[™ÖÌK˜YŠNÂˆ‹›XWÜİ]WØÛÛ™šY[˜ÙHHØ[™ÖÌKœ˜ÛÛ™ÂˆB‚ˆËÈ\ÜÈÎˆÜ›İ\[œİ[˜ÙK[˜[YH™Y™\™[˜Ù\ÈHÌ‹X]H˜\ÙK‚ˆ›ÙÜ™\ÜÊœ\ÙNˆ\ÜÈÈ[œİ[˜ÙH˜[Y\×ˆŠNÂˆİXİ[œİÈZ[—İ˜\ÙNÈİœİš[™È˜[YNÈÚ^™Wİ˜[YWÛÙ™œÙ]È[]Ë˜[Y\×Û™X\ÈNÂˆİ™XİÜ[œİˆ[œİÎÂˆÚ^™Wİ˜[YYÜ™YœÈHÂˆ›Üˆ
-ÛÛœİ˜[YT™Y‰ˆœˆˆ˜[YWÜ™YœÊHÂˆYˆ
-Z\×ÚÛ›İÛ—Û˜[YJœ‹›˜[YJJHÛÛ[YNÂˆ›ÛÛ›İ[™H˜[ÙNÂˆ›Üˆ
-[œİ	ˆ[œİˆ[œİÊHÂˆYˆ
-[œİ˜˜\ÙHOH
-œ‹\™Ù]	ˆœİ]X×ØØ\İZ[—İŠÌJJJHÂˆ[œİš]ÊÊÎÂˆ›İ[™HYNÂˆœ™XZÎÂˆBˆBˆYˆ
-Y›İ[™
-HÂˆ[œİ[œİÂˆ[œİ˜˜\ÙHHœ‹\™Ù]	ˆœİ]X×ØØ\İZ[—İŠÌJNÂˆ[œİ›˜[YHHœ‹›˜[YNÂˆ[œİ›˜[YWÛÙ™œÙ]Hœ‹\™Ù]H[œİ˜˜\ÙNÂˆ[œİš]ÈHNÂˆ[œİ›˜[Y\×Û™X\ˆHÂˆ[œİËœ\ÚØ˜XÚÊ[œİ
-NÂˆBˆB‚ˆËÈ\ÜÈˆ™\ÛÛ™HØ[YKÜ^Y\œËÚ[X[›ÚYœ›ÛH[œİ[˜ÙH˜[Y\Ë‚ˆ›ÙÜ™\ÜÊœ\ÙNˆ\ÜÈØ[YWÜ—ˆŠNÂ‚ˆËÈ\ÜÈNˆXHHÛØ˜[Ë‚ˆ›ÙÜ™\ÜÊœ\ÙNˆ\ÜÈHÛØ˜[×ˆŠNÂ‚ˆËÈš[˜[ˆZ[ØØ[”™\İ[‚ˆ‹›XWÜİ]WØØ[™Y]HH™Z[\œ™]ØØ\İ›ÚY
-ŠØ[™Ë™[\J
-HÈ[ˆˆØ[™ÖÌK˜YŠNÂˆ‹›XWÜİ]WØÛÛ™šY[˜ÙHHØ[™Ë™[\J
-HÈˆØ[™ÖÌKœ˜ÛÛ™Âˆ‹œ™X\ÛÛˆHØ[™Ë™[\J
-HÈ››ÈØ[™Y]Hˆˆ›ÚÈÂˆ‹™]šY[˜ÙHHˆÂ‚ˆ™]\›ˆÂŸB‚‹ËÈ[\H]™HXHİ]H
-™YÚ\İKÛØ˜[Ëİš[™ÈX›KİX\™[˜İ[ÛŠK‚œİœİš[™È[\ÛXJ
-HÈ™]\›ˆİœİš[™Ê
-NÈB‚‹ËÈ›Ü›X]HØØ[ˆ™\İ[\ÈHXYÛ›ÜİXÈÙË‚œİœİš[™È›Ü›X]ÙXYÊÛÛœİØØ[”™\İ[	ˆ‹[œÚYÛ™YÛ™ÈY
-HÈ™]\›ˆİœİš[™Ê
-NÈB‚‹ËÈÜš]HHXYÛ›ÜİXÈÙÈÈ\—XYË
-ÛX\š[™È]š\œİ
-K‚›ÚYÜš]WÙYÊÛÛœİİÜİš[™Éˆ\‹ÛÛœİØØ[”™\İ[	ˆ‹[œÚYÛ™YÛ™ÈY
-HÈB‚‹ËÈ™]\›œÈYHYˆ\—XYËšYÙÙ\ˆ^\İÈ
-[™[]\È]
-K‚˜›ÛÛÛÛœİ[YWÙXY×İšYÙÙ\ŠÛÛœİİÜİš[™Éˆ\ŠHÈ™]\›ˆ˜[ÙNÈB‚‹ËÈ™]\›œÈYHYˆ\—[\ÛXKšYÙÙ\ˆ^\İÈ
-[™[]\È]
-K‚˜›ÛÛÛÛœİ[YWÙ[\ÛXWİšYÙÙ\ŠÛÛœİİÜİš[™Éˆ\ŠHÈ™]\›ˆ˜[ÙNÈB‚‹ËÈ™]\›œÈYHYˆ\—[\ÚÛÚËšYÙÙ\ˆ^\İÈ
-[™[]\È]
-K‚˜›ÛÛÛÛœİ[YWÙ[\ÚÛÚ×İšYÙÙ\ŠÛÛœİİÜİš[™Éˆ\ŠHÈ™]\›ˆ˜[ÙNÈB‚‹ËÈÛÚÈH[œİ[˜ÙKXXØÙ\ÜÈİX\™][Ù[WØ˜\ÙH
-ÈŒÌŒMŒˆ™]\›œÈYHÛˆİXØÙ\ÜË‚˜›ÛÛ[œİ[Ú[œİ[˜ÙWÚÛÚÊZ[—İ[Ù[WØ˜\ÙJHÈËÈXÙZÛ\ˆ›ÜˆÛÛ\]œ™]\›ˆYNÂŸB˜›ÛÛ[š[œİ[Ú[œİ[˜ÙWÚÛÚÊ
-HÈ™]\›ˆYNÈB˜›ÛÛ[œİ[˜ÙWÚÛÚ×Ú[œİ[Y
+    std::vector<Region> ranked = regions;
+    std::sort(ranked.begin(), ranked.end(), [](const Region& a, const Region& b) {
+        size_t sa = a.candidates * 1000 + a.name_refs, sb = b.candidates * 1000 + b.name_refs;
+        if (sa != sb) return sa > sb;
+        return a.size > b.size;
+    });
+    add("regions_detail:\n");
+    for (size_t i = 0; i < ranked.size() && i < 30; ++i) {
+        std::snprintf(b, sizeof(b), "  region base=%s size=0x%llx bucket=%d candidates=%llu name_refs=%llu\n",
+                      hex_ptr(reinterpret_cast<void*>(ranked[i].base)).c_str(),
+                      static_cast<unsigned long long>(ranked[i].size), ranked[i].bucket,
+                      (unsigned long long)ranked[i].candidates, (unsigned long long)ranked[i].name_refs);
+        add(b);
+    }
 
-HÈ™]\›ˆ˜[ÙNÈB›ÚYÙ]Ú[œİ[˜ÙWÚÛÚ×Ù[˜X›Y
-›ÛÛÛŠHÈB˜›ÛÛ[œİ[˜ÙWÚÛÚ×Ù[˜X›Y
+    add("anchor_hits=" + std::to_string(anchors.size()) + "\n");
+    for (size_t i = 0; i < anchors.size(); ++i) {
+        std::snprintf(b, sizeof(b), "  anchor_%llu loc=%s target=%s near=%s\n",
+                      (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(anchors[i].loc)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(anchors[i].target)).c_str(), anchors[i].near_sym);
+        add(b);
+    }
+    add("code_anchor_count=" + std::to_string(anchors.size()) + "\n");
+    add("words_checked=" + std::to_string(words_checked) + "\n");
+    add("candidate_pointers=" + std::to_string(candidates_seen) + "\n");
+    add("lua_state_candidates=" + std::to_string(cands.size()) + "\n");
+    for (size_t i = 0; i < cands.size() && i < 10; ++i) {
+        const LuaProbe& p = cands[i].p;
+        std::snprintf(b, sizeof(b),
+            "lua_state_candidate_%llu=%s confidence=%d layout=%d tt=0x%x status=0x%x selfref=%d selfref_off=0x%llx frealloc_in_module=%d stack=%s top=%s ci=%s g=%s\n",
+            (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(cands[i].addr)).c_str(),
+            p.conf, p.layout, p.tt, p.status, p.selfref ? 1 : 0,
+            (unsigned long long)p.selfref_off, p.frealloc_in_module ? 1 : 0,
+            hex_ptr(reinterpret_cast<void*>(p.stack)).c_str(),
+            hex_ptr(reinterpret_cast<void*>(p.top)).c_str(),
+            hex_ptr(reinterpret_cast<void*>(p.ci)).c_str(),
+            hex_ptr(reinterpret_cast<void*>(p.g)).c_str());
+        add(b);
+        add("  bytes=" + hex_dump(cands[i].addr, 64) + "\n");
+    }
+    if (cands.empty()) add("lua_state_candidate=0x0 confidence=0\n");
 
-HÈ™]\›ˆ˜[ÙNÈB‹ËÈÜš]HHÛÚÈY™™\ˆY™\ÜÈY]Y]HÈ\—ÛÚ×ÛY]KÛÈ–[ˆØ[ˆ™XY]‚›ÚYX›\ÚÚÛÚ×ÛY]JÛÛœİİÜİš[™Éˆ\ŠHÈB‚‹ËÈ›Ü›X]HØ\\™YÛÚÈ[šY\È
-Ûİ[È\ˆ\HÛÙH
-È\ÈŒ[šY\ÊK‚œİœİš[™È[\ÚÛÚÊ
-HÈ™]\›ˆİœİš[™Ê
-NÈB‹ËÈÛÛœİ[YH\—ÛÚË™[˜X›HÈÛÚË™\ØX›HšYÙÙ\œËˆ™]\›œÈHYˆ[˜X›YLHYˆ\ØX›YYˆ›Û™K‚š[ÛÛœİ[YWÚÛÚ×İÙÙÛJÛÛœİİÜİš[™Éˆ\ŠHÈ™]\›ˆÈB‹ËÈØØ[ˆH[Ù[H›Üˆ™Y™\™[˜Ù\ÈÈHİX\™[\X›H
-•HMLM
-K‚œİœİš[™ÈØØ[—Ú[\İX›WŞ™YœÊZ[—İ[Ù[WØ˜\ÙKÚ^™Wİ[Ù[WÜÚ^™JHÈ™]\›ˆİœİš[™Ê
-NÈB‚ŸHËÈ˜[Y\ÜXÙH
+    add("near_miss_count=" + std::to_string(near_misses.size()) + "\n");
+    for (size_t i = 0; i < near_misses.size() && i < 10; ++i) {
+        std::snprintf(b, sizeof(b), "  near_miss_%llu=%s score=%d layout=%d why=%s\n",
+                      (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(near_misses[i].addr)).c_str(),
+                      near_misses[i].p.score, near_misses[i].p.layout, probe_reason(near_misses[i].p).c_str());
+        add(b);
+    }
+
+    add("string_cluster_refs=" + std::to_string(cluster_refs) + "\n");
+    add("guard_string_refs=" + std::to_string(guard_refs) + "\n");
+    add("instance_name_hits=" + std::to_string(named_refs) + "\n");
+    add("instance_candidates=" + std::to_string(insts.size()) + "\n");
+    for (size_t i = 0; i < name_refs.size() && i < 25; ++i) {
+        std::snprintf(b, sizeof(b), "  string_ref loc=%s target=%s text=%s\n",
+                      hex_ptr(reinterpret_cast<void*>(name_refs[i].loc)).c_str(),
+                      hex_ptr(reinterpret_cast<void*>(name_refs[i].target)).c_str(),
+                      name_refs[i].name.empty() ? "(unreadable)" : name_refs[i].name.c_str());
+        add(b);
+    }
+    for (size_t i = 0; i < insts.size() && i < 20; ++i) {
+        std::snprintf(b, sizeof(b), "inst_candidate_%llu base=%s name=%s name_offset=%llu hits=%d names_near=%d\n",
+                      (unsigned long long)(i + 1), hex_ptr(reinterpret_cast<void*>(insts[i].base)).c_str(),
+                      insts[i].name.empty() ? "(none)" : insts[i].name.c_str(),
+                      (unsigned long long)insts[i].name_offset, insts[i].hits, insts[i].names_near);
+        add(b);
+        add("  bytes=" + hex_dump(insts[i].base, 64) + "\n");
+    }
+
+    add("game_ptr=" + hex_ptr(r.game_ptr) + " confidence=" + std::to_string(r.game_confidence) + "\n");
+    add("players_ptr=" + hex_ptr(r.players_ptr) + " confidence=" + std::to_string(r.players_confidence) + "\n");
+    add("local_player_ptr=" + hex_ptr(r.local_player_ptr) + " confidence=" + std::to_string(r.local_player_confidence) + "\n");
+    add("character_ptr=" + hex_ptr(r.character_ptr) + " confidence=" + std::to_string(r.character_confidence) + "\n");
+    add("humanoid_ptr=" + hex_ptr(r.humanoid_ptr) + " confidence=" + std::to_string(r.humanoid_confidence) + "\n");
+
+    add("static_rva_checks:\n");
+    auto check_rva = [&](const char* label, uintptr_t rva, size_t nbytes) {
+        void* addr = reinterpret_cast<unsigned char*>(mod) + rva;
+        bool rd = vxprobe::readable(addr, nbytes);
+        std::snprintf(b, sizeof(b), "  %s RVA 0x%llx -> %s readable=%d\n", label,
+                      (unsigned long long)rva, hex_ptr(addr).c_str(), rd ? 1 : 0);
+        add(b);
+    };
+    check_rva("lua_newstate", kLuaNewstateRva, 16);
+    check_rva("lua_resume", kLuaResumeRva, 16);
+    check_rva("instance_string_cluster", kClusterRva, 16);
+    check_rva("instance_access_guard_str", kGuardStrRva, 32);
+
+    add("luau_layout_assumed: tt+0x00 status+0x03 top+0x08 base+0x10 global+0x18 ci+0x20 stack_last+0x28 stack+0x30 end_ci+0x38 base_ci+0x40 stacksize+0x48 nCcalls+0x50 gt+0x58\n");
+    add("luau_layout2_fallback: next+0x00 tt+0x08 status+0x0b ... all fields +8\n");
+
+    progress("done\n");
+    return r;
+}
+
+// ---------------------------------------------------------------------------
+// Lua state dump: walks the live registry, globals and string table.
+// Luau fork in Vortex 0.12.0 (release 751 base):
+//   lua_State: tt+0x00 status+0x03 top+0x08 base+0x10 global+0x18 ci+0x20
+//              stack_last+0x28 stack+0x30 end_ci+0x38 base_ci+0x40
+//              stacksize+0x48 nCcalls+0x50 gt+0x58
+//   global_State (0x201c0): stringtable strt {hash+0, nuse+8, size+0xc} at +0,
+//              frealloc +0x18, mainthread +0x308, registry TValue +0x620
+//              (mainthread+0x308 is the self reference seen at 0x308)
+//   UpVal: v+0x00 ttype+0x10
+//   LuaTable: tt+0 marked+1 memcat+2 sizearray+8 array+0x10 node+0x20
+//   TValue: value+0, tt int at +0xc (NIL 0, BOOL 1, NUM 3, VEC 4, STR 5, TAB 6,
+//           FUNC 7, UDATA 8, THREAD 9, BUFFER 10, CLASS 11, OBJECT 12)
+//   TString: tt+0, marked+1, memcat+2, atom+4, next+8, hash+0x10, len+0x14,
+//            data+0x18
+// ---------------------------------------------------------------------------
+
+bool read_u64(uintptr_t addr, uint64_t* out) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, sizeof(*out));
+}
+
+bool read_u32(uintptr_t addr, uint32_t* out) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, sizeof(*out));
+}
+
+bool read_bytes(uintptr_t addr, void* out, size_t n) {
+    return read_mem(reinterpret_cast<const void*>(addr), out, n);
+}
+
+// Reads a Lua TString.  Paired with the TValue type tag, the header is trusted:
+// tt==5, len < 0x10000, data printable ASCII.  Returns false on any doubt.
+bool read_tstring(uintptr_t ts, std::string* out, size_t max_len = 256) {
+    out->clear();
+    if (!ts) return false;
+    unsigned char hdr[0x18];
+    if (!read_bytes(ts, hdr, sizeof(hdr))) return false;
+    if (hdr[0] != 5) return false;  // LUA_TSTRING
+    if (hdr[1] > 16) return false;  // marked
+    uint32_t len = 0;
+    std::memcpy(&len, hdr + 0x14, 4);
+    if (len == 0 || len > max_len) return false;
+    std::string s(len, '\0');
+    if (!read_bytes(ts + 0x18, &s[0], len)) return false;
+    for (size_t i = 0; i < len; ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x20 || c > 0x7e) return false;
+    }
+    *out = s;
+    return true;
+}
+
+bool looks_like_table(uintptr_t t) {
+    if (!t || (t & 7)) return false;
+    unsigned char hdr[0x28];
+    if (!read_bytes(t, hdr, sizeof(hdr))) return false;
+    if (hdr[0] != 6) return false;  // LUA_TTABLE
+    if (hdr[1] > 16) return false;  // marked
+    if (hdr[2] > 16) return false;  // memcat
+    uint8_t lsizenode = hdr[6];
+    int32_t sizearray = 0;
+    std::memcpy(&sizearray, hdr + 8, 4);
+    if (lsizenode > 28 || sizearray < 0 || sizearray > (1 << 24)) return false;
+    uintptr_t array = 0, node = 0, mt = 0;
+    std::memcpy(&mt, hdr + 0x10, 8);
+    std::memcpy(&array, hdr + 0x18, 8);
+    std::memcpy(&node, hdr + 0x20, 8);
+    (void)mt;
+    if (sizearray > 0 && !array) return false;
+    if (lsizenode > 0 && !node) return false;
+    return true;
+}
+
+struct TVal {
+    int tt = -1;          // -1 unreadable
+    uintptr_t gc = 0;     // value.gc for GC types
+    double num = 0.0;
+    bool b = false;
+    uintptr_t vecptr = 0;
+};
+
+bool read_tval(uintptr_t addr, TVal* v) {
+    if (!addr) return false;
+    unsigned char raw[16];
+    if (!read_bytes(addr, raw, sizeof(raw))) return false;
+    int32_t tt = -1;
+    std::memcpy(&tt, raw + 0xc, 4);
+    if (tt < 0 || tt > 12) return false;
+    v->tt = tt;
+    std::memcpy(&v->gc, raw, 8);
+    std::memcpy(&v->num, raw, 8);
+    v->b = (raw[0] != 0);
+    v->vecptr = 0;
+    return true;
+}
+
+const char* tval_type_name(int tt) {
+    switch (tt) {
+        case 0: return "nil";
+        case 1: return "bool";
+        case 2: return "light";
+        case 3: return "number";
+        case 4: return "vector";
+        case 5: return "string";
+        case 6: return "table";
+        case 7: return "function";
+        case 8: return "userdata";
+        case 9: return "thread";
+        case 10: return "buffer";
+        case 11: return "class";
+        case 12: return "object";
+        default: return "unknown";
+    }
+}
+
+std::string sanitize(const std::string& s, size_t max_len = 40) {
+    std::string o;
+    for (size_t i = 0; i < s.size() && i < max_len; ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        o += (c >= 0x20 && c <= 0x7e) ? static_cast<char>(c) : '?';
+    }
+    return o;
+}
+
+// Value description used in dump lines: type plus a short readable preview.
+struct ValInfo {
+    int tt = -1;
+    std::string text;  // string content, or number, or address
+    uintptr_t gc = 0;
+};
+
+ValInfo describe_tval(const TVal& v) {
+    ValInfo o;
+    o.tt = v.tt;
+    o.gc = v.gc;
+    char b[64];
+    switch (v.tt) {
+        case 0: o.text = "nil"; break;
+        case 1: o.text = v.b ? "true" : "false"; break;
+        case 2: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 3: {
+            std::snprintf(b, sizeof(b), "%.6g", v.num);
+            o.text = b;
+            break;
+        }
+        case 4: o.text = "vector"; break;
+        case 5: {
+            std::string s;
+            if (read_tstring(v.gc, &s)) o.text = "\"" + sanitize(s) + "\"";
+            else o.text = "(bad string)";
+            break;
+        }
+        case 6: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 7: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 8: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        case 9: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+        default: o.text = hex_ptr(reinterpret_cast<void*>(v.gc)); break;
+    }
+    return o;
+}
+
+struct DumpCtx {
+    uintptr_t mb = 0;
+    size_t msz = 0;
+    std::string* e = nullptr;
+    size_t max_evidence = 0;
+    size_t tables_seen = 0, tables_with_mt = 0, strings_seen = 0;
+    size_t runtime_name_hits = 0;
+    std::vector<uintptr_t> seen_tables;  // bounded
+    const char* const* names = nullptr;
+    int name_count = 0;
+};
+
+// Returns true when the string is one of the runtime names we look for.
+const char* match_runtime_name(const std::string& s) {
+    static const char* const kNames[] = {
+        "DataModel", "Players", "Workspace", "Humanoid", "Character", "WalkSpeed",
+        "LocalPlayer", "Part", "Model", "Folder", "Camera", "BasePart", "Player",
+        "Backpack", "Tool", "Sound", "Lighting", "Teams", "ReplicatedStorage",
+        "StarterGui", "StarterPack", "StarterPlayer", "Debris", "RunService",
+        "UserInputService", "TweenService", "HttpService", "GuiService", "ScreenGui",
+        "Name", "ClassName", "Parent", "Children", "Attributes", "HumanoidRootPart",
+        "Workspace", "Head", "Torso", "LeftLeg", "RightLeg", "LeftArm", "RightArm",
+        "Health", "MaxHealth", "JumpPower", "HipHeight", "WalkSpeed", "PlayerGui",
+        "Camera", "CurrentCamera", "PrimaryPart", "GetService", "GetChildren",
+        "FindFirstChild", "WaitForChild", "IsA", nullptr
+    };
+    for (int i = 0; kNames[i]; ++i) if (s == kNames[i]) return kNames[i];
+    return nullptr;
+}
+
+void dump_add(DumpCtx& c, const std::string& line) {
+    if (!c.e) return;
+    if (c.e->size() + line.size() > c.max_evidence) return;
+    *c.e += line;
+}
+
+void dump_table(DumpCtx& c, uintptr_t t, int depth, const std::string& label) {
+    if (!t || !looks_like_table(t)) return;
+    for (uintptr_t seen : c.seen_tables) if (seen == t) return;
+    if (c.seen_tables.size() >= 256) return;
+    c.seen_tables.push_back(t);
+    ++c.tables_seen;
+
+    unsigned char hdr[0x28];
+    if (!read_bytes(t, hdr, sizeof(hdr))) return;
+    uint8_t lsizenode = hdr[6];
+    int32_t sizearray = 0;
+    std::memcpy(&sizearray, hdr + 8, 4);
+    uintptr_t mt = 0, array = 0, node = 0;
+    std::memcpy(&mt, hdr + 0x10, 8);
+    std::memcpy(&array, hdr + 0x18, 8);
+    std::memcpy(&node, hdr + 0x20, 8);
+
+    char b[160];
+    if (mt) {
+        ++c.tables_with_mt;
+        std::string mtname;
+        if (looks_like_table(mt)) {
+            // Look for a "__type" or "__name" key inside the metatable.
+            unsigned char mhdr[0x28];
+            if (read_bytes(mt, mhdr, sizeof(mhdr))) {
+                uint8_t mls = mhdr[6];
+                uintptr_t mnode = 0;
+                std::memcpy(&mnode, mhdr + 0x20, 8);
+                size_t mnodes = (size_t)1 << mls;
+                for (size_t i = 0; i < mnodes && i < 64 && !mtname.size(); ++i) {
+                    TVal k, v;
+                    if (!read_tval(mnode + i * 32, &k) || k.tt != 5) continue;
+                    std::string ks;
+                    if (!read_tstring(k.gc, &ks)) continue;
+                    if ((ks == "__type" || ks == "__name" || ks == "Name") && read_tval(mnode + i * 32 + 16, &v) && v.tt == 5) {
+                        read_tstring(v.gc, &mtname);
+                    }
+                }
+            }
+        }
+        std::snprintf(b, sizeof(b), "%s mt=%s%s%s\n", label.c_str(), hex_ptr(reinterpret_cast<void*>(mt)).c_str(),
+                      mtname.empty() ? "" : " mtname=", mtname.c_str());
+        dump_add(c, b);
+    } else {
+        std::snprintf(b, sizeof(b), "%s (no mt) array=%d lsizenode=%u\n", label.c_str(), sizearray, lsizenode);
+        dump_add(c, b);
+    }
+
+    // Limit the walk by depth and by evidence size.
+    if (depth > 2) return;
+    if (c.e && c.e->size() > c.max_evidence - 1024) return;
+
+    size_t printed = 0;
+    if (array && sizearray > 0) {
+        int lim = sizearray < 8 ? sizearray : 8;
+        for (int i = 0; i < lim; ++i) {
+            TVal v;
+            if (!read_tval(array + (size_t)i * 16, &v)) continue;
+            ValInfo vi = describe_tval(v);
+            std::snprintf(b, sizeof(b), "%s  [%d] %s %s\n", label.c_str(), i + 1, tval_type_name(vi.tt), vi.text.c_str());
+            dump_add(c, b);
+            if (vi.tt == 6 && vi.gc && depth < 2) dump_table(c, vi.gc, depth + 1, label + "  ");
+        }
+        ++printed;
+    }
+    if (node && lsizenode > 0) {
+        size_t nodes = (size_t)1 << lsizenode;
+        size_t lim = nodes < 16 ? nodes : 16;
+        for (size_t i = 0; i < lim; ++i) {
+            unsigned char raw[32];
+            if (!read_bytes(node + i * 32, raw, sizeof(raw))) continue;
+            TVal v, k;
+            if (!read_tval(node + i * 32, &v)) continue;
+            if (!read_tval(node + i * 32 + 16, &k)) continue;
+            if (k.tt == -1) continue;
+            ValInfo vi = describe_tval(v);
+            ValInfo ki = describe_tval(k);
+            // Only print non-nil keys, or values that look interesting.
+            std::snprintf(b, sizeof(b), "%s  [%s] %s %s\n", label.c_str(), ki.text.c_str(),
+                          tval_type_name(vi.tt), vi.text.c_str());
+            dump_add(c, b);
+            if (vi.tt == 6 && vi.gc && depth < 2) dump_table(c, vi.gc, depth + 1, label + "  ");
+        }
+        ++printed;
+    }
+    (void)printed;
+}
+
+std::string dump_lua() {
+    std::string e;
+    const size_t kMax = 44000;
+    HMODULE mod = GetModuleHandleW(nullptr);
+    const uintptr_t mb = reinterpret_cast<uintptr_t>(mod);
+    const size_t msz = module_size(mod);
+    DumpCtx c;
+    c.mb = mb;
+    c.msz = msz;
+    c.e = &e;
+    c.max_evidence = kMax;
+
+    char b[256];
+    std::snprintf(b, sizeof(b), "lua_dump=v1 module_base=0x%llx\n", (unsigned long long)mb);
+    dump_add(c, b);
+
+    ScanResult sr = scan();
+    uintptr_t L = reinterpret_cast<uintptr_t>(sr.lua_state_candidate);
+    std::snprintf(b, sizeof(b), "lua_state=%s confidence=%d\n", hex_ptr(sr.lua_state_candidate).c_str(), sr.lua_state_confidence);
+    dump_add(c, b);
+    if (!L) {
+        e += "lua_state_missing\n";
+        return e;
+    }
+
+    unsigned char hdr[kHdrBytes];
+    if (!read_bytes(L, hdr, sizeof(hdr))) {
+        e += "lua_state_unreadable\n";
+        return e;
+    }
+    uint64_t g = 0, top = 0, base_ptr = 0, gt = 0, ci = 0;
+    std::memcpy(&top, hdr + 0x08, 8);
+    std::memcpy(&base_ptr, hdr + 0x10, 8);
+    std::memcpy(&g, hdr + 0x18, 8);
+    std::memcpy(&ci, hdr + 0x20, 8);
+    std::memcpy(&gt, hdr + 0x58, 8);
+    std::snprintf(b, sizeof(b), "lua_state_fields tt=0x%x status=0x%x top=0x%llx base=0x%llx global=0x%llx ci=0x%llx gt=0x%llx\n",
+                  hdr[0], hdr[3], (unsigned long long)top, (unsigned long long)base_ptr,
+                  (unsigned long long)g, (unsigned long long)ci, (unsigned long long)gt);
+    dump_add(c, b);
+
+    // ---- global_State: registry, mainthread, string table ----
+    if (g) {
+        uint64_t strt_hash = 0, mainthread = 0;
+        uint32_t nuse = 0;
+        int32_t ssize = 0;
+        read_u64(g + 0x00, &strt_hash);
+        read_u32(g + 0x08, &nuse);
+        read_u32(g + 0x0c, reinterpret_cast<uint32_t*>(&ssize));
+        read_u64(g + 0x308, &mainthread);
+        std::snprintf(b, sizeof(b), "global strt_hash=0x%llx nuse=%u size=%d mainthread@0x308=0x%llx (L=%d)\n",
+                      (unsigned long long)strt_hash, nuse, ssize, (unsigned long long)mainthread,
+                      mainthread == static_cast<uint64_t>(L) ? 1 : 0);
+        dump_add(c, b);
+
+        std::vector<std::pair<size_t, uintptr_t>> reg_cands;
+        // Registry TValue at g+0x620 (verified, layout research).
+        {
+            TVal v;
+            if (read_tval(g + 0x620, &v) && v.tt == 6 && v.gc && looks_like_table(v.gc)) {
+                reg_cands.push_back({ 0x620, v.gc });
+            }
+        }
+        // Also scan the first part of global_State in case Vortex moved it.
+        for (size_t off = 0; off + 16 <= 0x2000; off += 8) {
+            TVal v;
+            if (!read_tval(g + off, &v)) continue;
+            if (v.tt != 6) continue;
+            if (!v.gc || !looks_like_table(v.gc)) continue;
+            bool dup = false;
+            for (auto& rc : reg_cands) if (rc.second == v.gc) { dup = true; break; }
+            if (dup) continue;
+            reg_cands.push_back({ off, v.gc });
+        }
+        std::snprintf(b, sizeof(b), "registry_table_candidates=%llu\n", (unsigned long long)reg_cands.size());
+        dump_add(c, b);
+        for (size_t i = 0; i < reg_cands.size() && i < 6; ++i) {
+            std::snprintf(b, sizeof(b), "  reg_cand off=0x%llx table=0x%llx\n",
+                          (unsigned long long)reg_cands[i].first, (unsigned long long)reg_cands[i].second);
+            dump_add(c, b);
+        }
+        // Dump the largest candidate table (most entries) as the registry.
+        uintptr_t reg = 0;
+        size_t best_nodes = 0;
+        for (auto& rc : reg_cands) {
+            unsigned char th[0x28];
+            if (!read_bytes(rc.second, th, sizeof(th))) continue;
+            uint8_t ls = th[6];
+            size_t nodes = (size_t)1 << ls;
+            if (nodes > best_nodes) { best_nodes = nodes; reg = rc.second; }
+        }
+        if (reg && looks_like_table(reg)) {
+            std::snprintf(b, sizeof(b), "registry_table=%s nodes=%llu\n", hex_ptr(reinterpret_cast<void*>(reg)).c_str(),
+                          (unsigned long long)best_nodes);
+            dump_add(c, b);
+            dump_table(c, reg, 0, "  reg");
+        }
+
+        // Globals table.
+        if (gt && looks_like_table(gt)) {
+            std::snprintf(b, sizeof(b), "globals_table=%s\n", hex_ptr(reinterpret_cast<void*>(gt)).c_str());
+            dump_add(c, b);
+            dump_table(c, gt, 0, "  gt");
+        } else {
+            dump_add(c, "globals_table unreadable\n");
+        }
+
+        // String table: strt.hash is TString**, size buckets, TString* chains via next.
+        if (strt_hash && ssize > 0 && ssize <= (1 << 22)) {
+            std::snprintf(b, sizeof(b), "string_table buckets=%d nuse=%u\n", ssize, nuse);
+            dump_add(c, b);
+            size_t scanned = 0, listed = 0, hits = 0;
+            for (int bi = 0; bi < ssize; ++bi) {
+                uintptr_t head = 0;
+                if (!read_u64(strt_hash + (size_t)bi * 8, &head)) continue;
+                uintptr_t ts = head;
+                int guard = 0;
+                while (ts && guard++ < 64) {
+                    ++scanned;
+                    std::string s;
+                    if (!read_tstring(ts, &s)) break;
+                    if (const char* nm = match_runtime_name(s)) {
+                        ++hits;
+                        if (listed < 120) {
+                            std::snprintf(b, sizeof(b), "  str_hit=%s addr=0x%llx text=\"%s\"\n",
+                                          nm, (unsigned long long)ts, sanitize(s).c_str());
+                            dump_add(c, b);
+                            ++listed;
+                        }
+                    }
+                    uint64_t next = 0;
+                    if (!read_u64(ts + 0x08, &next)) break;
+                    ts = static_cast<uintptr_t>(next);
+                }
+            }
+            std::snprintf(b, sizeof(b), "string_table_scanned=%llu runtime_name_hits=%llu listed=%llu\n",
+                          (unsigned long long)scanned, (unsigned long long)hits, (unsigned long long)listed);
+            dump_add(c, b);
+            c.runtime_name_hits = hits;
+        } else {
+            dump_add(c, "string_table unavailable\n");
+        }
+    } else {
+        dump_add(c, "global_state missing\n");
+    }
+
+    // ---- guard function disassembly around the xref RVA 0x2321634 ----
+    {
+        const uintptr_t xref_rva = 0x2321634;
+        const uintptr_t func_rva = 0x2321420;
+        const size_t func_size = 0x67c;
+        uintptr_t xref = mb + xref_rva;
+        unsigned char code[24];
+        std::snprintf(b, sizeof(b), "guard_func rva=0x%llx size=0x%llx xref_rva=0x%llx xref_addr=0x%llx guard_str=0x%llx\n",
+                      (unsigned long long)func_rva, (unsigned long long)func_size,
+                      (unsigned long long)xref_rva, (unsigned long long)xref, (unsigned long long)(mb + kGuardStrRva));
+        dump_add(c, b);
+        if (read_bytes(xref, code, sizeof(code))) {
+            std::string hex;
+            for (size_t i = 0; i < sizeof(code); ++i) {
+                std::snprintf(b, sizeof(b), "%02x ", code[i]);
+                hex += b;
+            }
+            dump_add(c, "guard_xref_bytes=" + hex + "\n");
+        }
+        // Entry of the Display::fmt function around the xref.
+        unsigned char entry[48];
+        if (read_bytes(mb + func_rva, entry, sizeof(entry))) {
+            std::string hex;
+            for (size_t i = 0; i < sizeof(entry); ++i) {
+                std::snprintf(b, sizeof(b), "%02x ", entry[i]);
+                hex += b;
+            }
+            dump_add(c, "guard_func_entry_bytes=" + hex + "\n");
+        }
+    }
+
+    std::snprintf(b, sizeof(b), "tables_seen=%llu tables_with_mt=%llu runtime_name_hits=%llu bytes=%llu\n",
+                  (unsigned long long)c.tables_seen, (unsigned long long)c.tables_with_mt,
+                  (unsigned long long)c.runtime_name_hits, (unsigned long long)e.size());
+    dump_add(c, b);
+    return e;
+}
+
+std::string format_diag(const ScanResult& r, unsigned long pid) {
+    std::string s;
+    char buf[256];
+    s += "vortex_executor_diag=1\n";
+    s += "pid=" + std::to_string(pid) + "\n";
+    s += "module_base=" + hex_ptr(r.module_base) + "\n";
+    std::snprintf(buf, sizeof(buf), "module_size=0x%llx", static_cast<unsigned long long>(r.module_size));
+    s += buf; s += "\n";
+    s += "lua_state_candidate=" + hex_ptr(r.lua_state_candidate) + " confidence=" + std::to_string(r.lua_state_confidence) + "\n";
+    s += "game_ptr=" + hex_ptr(r.game_ptr) + " confidence=" + std::to_string(r.game_confidence) + "\n";
+    s += "players_ptr=" + hex_ptr(r.players_ptr) + " confidence=" + std::to_string(r.players_confidence) + "\n";
+    s += "local_player_ptr=" + hex_ptr(r.local_player_ptr) + " confidence=" + std::to_string(r.local_player_confidence) + "\n";
+    s += "character_ptr=" + hex_ptr(r.character_ptr) + " confidence=" + std::to_string(r.character_confidence) + "\n";
+    s += "humanoid_ptr=" + hex_ptr(r.humanoid_ptr) + " confidence=" + std::to_string(r.humanoid_confidence) + "\n";
+    std::snprintf(buf, sizeof(buf), "walkspeed=%.6g", r.walkspeed);
+    s += "walkspeed="; s += buf;
+    s += " ok=" + std::string(r.walkspeed_ok ? "1" : "0") + " confidence=" + std::to_string(r.walkspeed_confidence) + "\n";
+    s += "reason=" + r.reason + "\n";
+    s += "evidence:\n" + r.evidence + "\n";
+    return s;
+}
+
+void write_diag(const std::wstring& dir, const ScanResult& r, unsigned long pid) {
+    vxipc::ensure_dir(vxipc::temp_root());
+    vxipc::ensure_dir(dir);
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"diag.txt"));
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.txt"), format_diag(r, pid));
+}
+
+bool consume_diag_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"diag.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
+}
+
+bool consume_dump_lua_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"dump_lua.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
+}
+
+bool consume_dump_hook_trigger(const std::wstring& dir) {
+    std::wstring p = vxipc::path_in_dir(dir, L"dump_hook.trigger");
+    if (!vxipc::file_exists(p)) return false;
+    vxipc::delete_file(p);
+    return true;
+}
+
+// ---------------------------------------------------------------------------
+// Instance-access guard hook (RVA 0x2321420).
+// ---------------------------------------------------------------------------
+namespace {
+const size_t kHookCap = 4096;
+struct HookEntry {
+    uint64_t instance = 0;
+    uint32_t type_code = 0;
+    uint64_t rdx = 0, r8 = 0, r9 = 0;
+    uint64_t caller_rva = 0;
+    uint8_t  bytes[16] = {};
+};
+HookEntry g_hook_buf[kHookCap] = {};
+volatile LONG g_hook_idx = 0;
+uint64_t g_hook_type_counts[256] = {};
+volatile bool g_hook_enabled = false;
+bool g_hook_installed = false;
+uintptr_t g_hook_mod_base = 0;
+uint8_t g_hook_orig[14] = {};
+void* g_hook_tramp = nullptr;
+uintptr_t g_hook_target = 0;
+
+extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* a4);
+}
+
+bool install_instance_hook(uintptr_t module_base) {
+    if (g_hook_installed) return true;
+    g_hook_mod_base = module_base;
+    g_hook_target = module_base + 0x2321420;
+    memcpy(g_hook_orig, reinterpret_cast<void*>(g_hook_target), 14);
+    // Trampoline: copy 14 original bytes + jmp to target+14.
+    g_hook_tramp = VirtualAlloc(nullptr, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!g_hook_tramp) return false;
+    memcpy(g_hook_tramp, g_hook_orig, 14);
+    uint8_t* p = static_cast<uint8_t*>(g_hook_tramp) + 14;
+    p[0] = 0x48; p[1] = 0xb8; // mov rax, imm64
+    *reinterpret_cast<uint64_t*>(p + 2) = g_hook_target + 14;
+    p[10] = 0xff; p[11] = 0xe0; // jmp rax
+    DWORD oldp;
+    VirtualProtect(g_hook_tramp, 64, PAGE_EXECUTE_READ, &oldp);
+    // Patch original 14 bytes with jmp to hook_entry.
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READWRITE, &oldp);
+    uint8_t* q = reinterpret_cast<uint8_t*>(g_hook_target);
+    q[0] = 0x48; q[1] = 0xb8;
+    *reinterpret_cast<uint64_t*>(q + 2) = reinterpret_cast<uint64_t>(hook_entry);
+    q[10] = 0xff; q[11] = 0xe0;
+    q[12] = 0x90; q[13] = 0x90;
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_hook_target), 14);
+    g_hook_installed = true;
+    return true;
+}
+
+bool uninstall_instance_hook() {
+    if (!g_hook_installed) return true;
+    DWORD oldp;
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READWRITE, &oldp);
+    memcpy(reinterpret_cast<void*>(g_hook_target), g_hook_orig, 14);
+    VirtualProtect(reinterpret_cast<void*>(g_hook_target), 14, PAGE_EXECUTE_READ, &oldp);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_hook_target), 14);
+    g_hook_installed = false;
+    return true;
+}
+
+bool instance_hook_installed() { return g_hook_installed; }
+void set_instance_hook_enabled(bool on) { g_hook_enabled = on; }
+bool instance_hook_enabled() { return g_hook_enabled; }
+
+extern "C" void __fastcall hook_entry(void* instance, void* a2, void* a3, void* a4) {
+    if (g_hook_enabled) {
+        uint32_t tc = 0xFFFFFFFFu;
+        __try { tc = *reinterpret_cast<uint32_t*>(instance); } __except (EXCEPTION_EXECUTE_HANDLER) { tc = 0xFFFFFFFFu; }
+        uint8_t bytes[16] = {};
+        __try { memcpy(bytes, instance, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        LONG i = InterlockedIncrement(&g_hook_idx);
+        size_t slot = (static_cast<size_t>(i) - 1) % kHookCap;
+        g_hook_buf[slot].instance = reinterpret_cast<uint64_t>(instance);
+        g_hook_buf[slot].type_code = tc;
+        g_hook_buf[slot].rdx = reinterpret_cast<uint64_t>(a2);
+        g_hook_buf[slot].r8 = reinterpret_cast<uint64_t>(a3);
+        g_hook_buf[slot].r9 = reinterpret_cast<uint64_t>(a4);
+        g_hook_buf[slot].caller_rva = reinterpret_cast<uint64_t>(_ReturnAddress()) - g_hook_mod_base;
+        memcpy(g_hook_buf[slot].bytes, bytes, 16);
+        if (tc < 256) InterlockedIncrement64(reinterpret_cast<LONG64*>(&g_hook_type_counts[tc]));
+    }
+    typedef void (__fastcall *TrampFn)(void*, void*, void*, void*);
+    ((TrampFn)g_hook_tramp)(instance, a2, a3, a4);
+}
+
+void publish_hook_meta(const std::wstring& dir) {
+    char b[256];
+    std::snprintf(b, sizeof(b), "buf=0x%llx cap=%llu idx_addr=0x%llx counts=0x%llx installed=%d enabled=%d mod=0x%llx\n",
+                  (unsigned long long)g_hook_buf, (unsigned long long)kHookCap,
+                  (unsigned long long)&g_hook_idx, (unsigned long long)g_hook_type_counts,
+                  g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, (unsigned long long)g_hook_mod_base);
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_meta.txt"), std::string(b));
+}
+
+std::string dump_hook() {
+    std::string e;
+    char b[256];
+    std::snprintf(b, sizeof(b), "hook_installed=%d enabled=%d total=%ld\n", g_hook_installed ? 1 : 0, g_hook_enabled ? 1 : 0, g_hook_idx);
+    e += b;
+    e += "type_counts:\n";
+    for (int i = 0; i < 256; ++i) {
+        if (g_hook_type_counts[i]) {
+            std::snprintf(b, sizeof(b), "  type=%d count=%llu\n", i, (unsigned long long)g_hook_type_counts[i]);
+            e += b;
+        }
+    }
+    // Latest 200 entries.
+    LONG total = g_hook_idx;
+    LONG start = total - 200;
+    if (start < 0) start = 0;
+    e += "entries (latest up to 200):\n";
+    for (LONG i = start; i < total; ++i) {
+        size_t slot = (static_cast<size_t>(i)) % kHookCap;
+        HookEntry& he = g_hook_buf[slot];
+        std::snprintf(b, sizeof(b), "  idx=%ld inst=0x%llx type=%u rdx=0x%llx r8=0x%llx r9=0x%llx caller_rva=0x%llx bytes=",
+                      i, (unsigned long long)he.instance, he.type_code,
+                      (unsigned long long)he.rdx, (unsigned long long)he.r8, (unsigned long long)he.r9,
+                      (unsigned long long)he.caller_rva);
+        e += b;
+        for (int j = 0; j < 16; ++j) {
+            std::snprintf(b, sizeof(b), "%02x", he.bytes[j]);
+            e += b;
+        }
+        e += "\n";
+    }
+    // Xref scan.
+    if (g_hook_mod_base) {
+        HMODULE mod = reinterpret_cast<HMODULE>(g_hook_mod_base);
+        size_t msz = 0;
+        // module size from PE headers
+        auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(mod);
+        if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
+            auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(reinterpret_cast<uint8_t*>(mod) + dos->e_lfanew);
+            msz = nt->OptionalHeader.SizeOfImage;
+        }
+        e += scan_jump_table_xrefs(g_hook_mod_base, msz);
+    }
+    return e;
+}
+
+std::string scan_jump_table_xrefs(uintptr_t module_base, size_t module_size) {
+    std::string e;
+    if (!module_base || !module_size) return e;
+    uintptr_t jt = module_base + 0x54a1640;
+    // collect matching RVAs
+    std::vector<uintptr_t> hits;
+    const uint8_t* base = reinterpret_cast<const uint8_t*>(module_base);
+    for (size_t i = 0; i + 7 <= module_size; ++i) {
+        if (base[i] == 0x4c && base[i+1] == 0x8d && base[i+2] == 0x05) {
+            int32_t rel;
+            memcpy(&rel, base + i + 3, 4);
+            uintptr_t target = (module_base + i) + 7 + rel;
+            if (target >= jt && target < jt + 0x400) {
+                hits.push_back(module_base + i);
+            }
+        }
+    }
+    char b[128];
+    std::snprintf(b, sizeof(b), "jump_table_xrefs=%llu\n", (unsigned long long)hits.size());
+    e += b;
+    for (size_t i = 0; i < hits.size() && i < 64; ++i) {
+        std::snprintf(b, sizeof(b), "  xref_rva=0x%llx\n", (unsigned long long)(hits[i] - module_base));
+        e += b;
+    }
+    return e;
+}
+
+int consume_hook_toggle(const std::wstring& dir) {
+    std::wstring en = vxipc::path_in_dir(dir, L"hook.enable");
+    std::wstring dis = vxipc::path_in_dir(dir, L"hook.disable");
+    if (vxipc::file_exists(en)) { vxipc::delete_file(en); return 1; }
+    if (vxipc::file_exists(dis)) { vxipc::delete_file(dis); return -1; }
+    return 0;
+}
+
+}  // namespace vxb
