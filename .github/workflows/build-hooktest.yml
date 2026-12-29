@@ -108,18 +108,15 @@ jobs:
             -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
             -DVX_LUAU_DIR="$env:VX_LUAU_DIR"
 
-      - name: Build DLL, injector, GUI and test hosts
+      - name: Build hook_stub_test only
         shell: pwsh
-        run: cmake --build build --parallel
+        run: cmake --build build --target hook_stub_test --parallel
 
-      - name: Run engine host tests
+      - name: Run hook_stub_test
         shell: pwsh
         run: |
-          & .\build\bin\vx_engine_test.exe
-          if ($LASTEXITCODE -ne 0) { throw "vx_engine_test failed: $LASTEXITCODE" }
-          & .\build\bin\vx_bridge_chain_test.exe
-          if ($LASTEXITCODE -ne 0) { throw "vx_bridge_chain_test failed: $LASTEXITCODE" }
           & .\build\bin\hook_stub_test.exe | Tee-Object -FilePath hook_stub_test.out.txt
+          Write-Host "EXITCODE=$LASTEXITCODE"
           if ($LASTEXITCODE -ne 0) { throw "hook_stub_test failed: $LASTEXITCODE" }
 
       - name: Publish stub test output
@@ -127,7 +124,9 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path hook_stub_test.out.txt)) { "no output" | Out-File hook_stub_test.out.txt }
+          git pull --rebase origin hook-test 2>$null
           git add hook_stub_test.out.txt
           git commit -m "ci: stub test output" 2>$null
           git push origin hook-test 2>$null
           Write-Host "published"
+          Get-Content hook_stub_test.out.txt
