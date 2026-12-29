@@ -41,6 +41,22 @@ jobs:
               print('already fixed or pattern not found')
           PY
 
+      - name: Patch dump_hook Xref scan safety
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          p = 'src/dll/vx_bridge.cpp'
+          s = open(p).read()
+          old = '    if (g_hook_mod_base) {'
+          new = '    if (g_hook_mod_base && !IsBadReadPtr(reinterpret_cast<void*>(g_hook_mod_base), sizeof(IMAGE_DOS_HEADER))) {'
+          if old in s:
+              s = s.replace(old, new, 1)
+              open(p, 'w').write(s)
+              print('guarded')
+          else:
+              print('pattern not found')
+          PY
+
       - name: Commit fixed vx_bridge back to hook-test
         shell: bash
         run: |
