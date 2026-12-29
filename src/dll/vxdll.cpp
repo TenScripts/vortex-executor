@@ -1,1 +1,320 @@
-Ly8gVnhEbGwuZGxsIC0gaW5qZWN0ZWQgaW50byBWb3J0ZXguZXhlIChvciBWeFRlc3RUYXJnZXQuZXhlIGZvciB0ZXN0cykuCi8vCi8vIFRoZSBETEwgaXMgbWFudWFsIG1hcHBlZCBiZWNhdXNlIFZvcnRleCBlbmFibGVzIHRoZSBiaW5hcnktc2lnbmF0dXJlIHByb2Nlc3MKLy8gbWl0aWdhdGlvbi4gIERsbE1haW4gc3RhcnRzIG9uZSB3b3JrZXIgdGhyZWFkLiAgVGhlIHdvcmtlciBvd25zIGEgc2VwYXJhdGUKLy8gTHVhdSBzdGF0ZSB3aXRoIHRoZSBleGVjdXRvciBlbnZpcm9ubWVudCwgcG9sbHMgdGhlIHBlci1wcm9jZXNzIElQQyBmb2xkZXIgYW5kCi8vIHJ1bnMgc2NyaXB0cyB0aGVyZS4gIEl0IG5ldmVyIGNhbGxzIGludG8gVm9ydGV4J3Mgb3duIEx1YXUgc3RhdGUuCgojZGVmaW5lIF9XSU4zMl9XSU5OVCAweDBBMDAKI2luY2x1ZGUgPHdpbmRvd3MuaD4KCiNpbmNsdWRlIDxjaHJvbm8+CiNpbmNsdWRlIDxjc3RkaW8+CiNpbmNsdWRlIDxjc3RyaW5nPgojaW5jbHVkZSA8c3RyaW5nPgoKI2luY2x1ZGUgInZ4X2VuZ2luZS5oIgojaW5jbHVkZSAiLi4vY29tbW9uL3Z4X2lwYy5oIgojaW5jbHVkZSAidnhfYnJpZGdlLmgiCiNpbmNsdWRlICJ2eF9vZmZzZXRzLmgiCgojaWZuZGVmIFZYX1ZFUlNJT05fU1RSSU5HCiNkZWZpbmUgVlhfVkVSU0lPTl9TVFJJTkcgIjAuMS4wIgojZW5kaWYKI2lmbmRlZiBWWF9UQVJHRVRfVkVSU0lPTgojZGVmaW5lIFZYX1RBUkdFVF9WRVJTSU9OICIwLjEyLjAiCiNlbmRpZgoKbmFtZXNwYWNlIHsKCkhNT0RVTEUgZ19tb2R1bGUgPSBudWxscHRyOwoKLy8gQSBtYW51YWwtbWFwcGVkIGltYWdlIGlzIG5vdCBpbiB0aGUgbG9hZGVyJ3MgbW9kdWxlIGxpc3QsIHNvIHRoZSBXaW5kb3dzCi8vIHVud2luZGVyIGNhbm5vdCBmaW5kIGl0cyAucGRhdGEgZW50cmllcy4gIEJvdGggQysrIGV4Y2VwdGlvbnMgYW5kIHRoZQovLyBzZXRqbXAvbG9uZ2ptcCBwYXRoIG9mIEx1YXUgbmVlZCB0aG9zZSBlbnRyaWVzLiAgUmVnaXN0ZXIgdGhlbSBvbmNlIGZyb20KLy8gRGxsTWFpbi4gIEEgbm9ybWFsbHkgbG9hZGVkIGNvcHkgKGZvciBkaWFnbm9zdGljcykgaXMgYWxyZWFkeSByZWdpc3RlcmVkLgp2b2lkIHJlZ2lzdGVyX3Vud2luZF90YWJsZXMoSE1PRFVMRSBtb2QpIHsKICAgIEhNT0RVTEUga25vd24gPSBudWxscHRyOwogICAgaWYgKEdldE1vZHVsZUhhbmRsZUV4VyhHRVRfTU9EVUxFX0hBTkRMRV9FWF9GTEFHX0ZST01fQUREUkVTUyB8CiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBHRVRfTU9EVUxFX0hBTkRMRV9FWF9GTEFHX1VOQ0hBTkdFRF9SRUZDT1VOVCwKICAgICAgICAgICAgICAgICAgICAgICAgICAgcmVpbnRlcnByZXRfY2FzdDxMUENXU1RSPigmcmVnaXN0ZXJfdW53aW5kX3RhYmxlcyksICZrbm93bikgJiYKICAgICAgICBrbm93biA9PSBtb2QpIHsKICAgICAgICByZXR1cm47CiAgICB9CiAgICB1bnNpZ25lZCBjaGFyKiBiYXNlID0gcmVpbnRlcnByZXRfY2FzdDx1bnNpZ25lZCBjaGFyKj4obW9kKTsKICAgIGNvbnN0IElNQUdFX0RPU19IRUFERVIqIGRvcyA9IHJlaW50ZXJwcmV0X2Nhc3Q8Y29uc3QgSU1BR0VfRE9TX0hFQURFUio+KGJhc2UpOwogICAgaWYgKGRvcy0+ZV9tYWdpYyAhPSBJTUFHRV9ET1NfU0lHTkFUVVJFIHx8IGRvcy0+ZV9sZmFuZXcgPD0gMCkgcmV0dXJuOwogICAgY29uc3QgSU1BR0VfTlRfSEVBREVSUzY0KiBudCA9IHJlaW50ZXJwcmV0X2Nhc3Q8Y29uc3QgSU1BR0VfTlRfSEVBREVSUzY0Kj4oYmFzZSArIGRvcy0+ZV9sZmFuZXcpOwogICAgaWYgKG50LT5TaWduYXR1cmUgIT0gSU1BR0VfTlRfU0lHTkFUVVJFKSByZXR1cm47CiAgICBjb25zdCBJTUFHRV9EQVRBX0RJUkVDVE9SWSYgZGlyID0gbnQtPk9wdGlvbmFsSGVhZGVyLkRhdGFEaXJlY3RvcnlbSU1BR0VfRElSRUNUT1JZX0VOVFJZX0VYQ0VQVElPTl07CiAgICBpZiAoZGlyLlZpcnR1YWxBZGRyZXNzID09IDAgfHwgZGlyLlNpemUgPCBzaXplb2YoUlVOVElNRV9GVU5DVElPTikpIHJldHVybjsKICAgIFBSVU5USU1FX0ZVTkNUSU9OIHRhYmxlID0gcmVpbnRlcnByZXRfY2FzdDxQUlVOVElNRV9GVU5DVElPTj4oYmFzZSArIGRpci5WaXJ0dWFsQWRkcmVzcyk7CiAgICBSdGxBZGRGdW5jdGlvblRhYmxlKHRhYmxlLCBkaXIuU2l6ZSAvIHNpemVvZihSVU5USU1FX0ZVTkNUSU9OKSwgcmVpbnRlcnByZXRfY2FzdDxEV09SRDY0Pihtb2QpKTsKfQoKc3RkOjpzdHJpbmcgaGV4X3B0cihjb25zdCB2b2lkKiBwKSB7CiAgICBjaGFyIGJ1ZlszMl07CiAgICBzdGQ6OnNucHJpbnRmKGJ1Ziwgc2l6ZW9mKGJ1ZiksICIweCVsbHgiLCBzdGF0aWNfY2FzdDx1bnNpZ25lZCBsb25nIGxvbmc+KHJlaW50ZXJwcmV0X2Nhc3Q8dWludHB0cl90PihwKSkpOwogICAgcmV0dXJuIGJ1ZjsKfQoKLy8gLS0tIGhvb2sgc2VsZiB0ZXN0IGhlbHBlcnMgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCnN0ZDo6c3RyaW5nIGhleDI0KHVpbnRwdHJfdCBhZGRyKSB7CiAgICB1bnNpZ25lZCBjaGFyIHJhd1syNF07CiAgICBTSVpFX1QgZ290ID0gMDsKICAgIGlmICghUmVhZFByb2Nlc3NNZW1vcnkoR2V0Q3VycmVudFByb2Nlc3MoKSwgcmVpbnRlcnByZXRfY2FzdDxMUENWT0lEPihhZGRyKSwgcmF3LCBzaXplb2YocmF3KSwgJmdvdCkgfHwKICAgICAgICBnb3QgIT0gc2l6ZW9mKHJhdykpIHsKICAgICAgICByZXR1cm4gc3RkOjpzdHJpbmcoIih1bnJlYWRhYmxlKSIpOwogICAgfQogICAgc3RkOjpzdHJpbmcgczsKICAgIGNoYXIgaFs0XTsKICAgIGZvciAoaW50IGkgPSAwOyBpIDwgMjQ7ICsraSkgewogICAgICAgIHN0ZDo6c25wcmludGYoaCwgc2l6ZW9mKGgpLCAiJTAyeCIsIHJhd1tpXSk7CiAgICAgICAgcyArPSBoOwogICAgICAgIGlmIChpICsgMSA8IDI0KSBzICs9ICIgIjsKICAgIH0KICAgIHJldHVybiBzOwp9CgovLyBObyBDKysgb2JqZWN0cyBpbiB0aGlzIGZ1bmN0aW9uOiBNU1ZDIHJlamVjdHMgX190cnkgaW4gYSBmdW5jdGlvbiB0aGF0Ci8vIG5lZWRzIG9iamVjdCB1bndpbmRpbmcgKEMyNzEyKS4KaW50IGd1YXJkZWRfZ3VhcmRfY2FsbCh2b2lkKiBpMCwgdm9pZCogaTEsIHZvaWQqIGkyLCB2b2lkKiBpMykgewogICAgSE1PRFVMRSBtb2QgPSBHZXRNb2R1bGVIYW5kbGVXKG51bGxwdHIpOwogICAgdWludHB0cl90IHRhcmdldCA9IHJlaW50ZXJwcmV0X2Nhc3Q8dWludHB0cl90Pihtb2QpICsgMHgyMzIxNDIwOwogICAgdHlwZWRlZiB2b2lkKF9fZmFzdGNhbGwgKkd1YXJkRm4pKHZvaWQqLCB2b2lkKiwgdm9pZCosIHZvaWQqKTsKICAgIEd1YXJkRm4gZm4gPSByZWludGVycHJldF9jYXN0PEd1YXJkRm4+KHRhcmdldCk7CiAgICBfX3RyeSB7CiAgICAgICAgZm4oaTAsIGkxLCBpMiwgaTMpOwogICAgICAgIHJldHVybiAwOwogICAgfSBfX2V4Y2VwdCAoRVhDRVBUSU9OX0VYRUNVVEVfSEFORExFUikgewogICAgICAgIHJldHVybiBzdGF0aWNfY2FzdDxpbnQ+KEdldEV4Y2VwdGlvbkNvZGUoKSk7CiAgICB9Cn0KCnN0ZDo6c3RyaW5nIGhvb2tfc2VsZl90ZXN0X3J1bigpIHsKICAgIHN0ZDo6c3RyaW5nIG91dDsKICAgIEhNT0RVTEUgbW9kID0gR2V0TW9kdWxlSGFuZGxlVyhudWxscHRyKTsKICAgIHVpbnRwdHJfdCB0YXJnZXQgPSByZWludGVycHJldF9jYXN0PHVpbnRwdHJfdD4obW9kKSArIDB4MjMyMTQyMDsKICAgIG91dCArPSAiZ3VhcmRfYnl0ZXM9IiArIGhleDI0KHRhcmdldCkgKyAiXG4iOwogICAgdW5zaWduZWQgY2hhciBidWZbNjRdOwogICAgc3RkOjptZW1zZXQoYnVmLCAwLCBzaXplb2YoYnVmKSk7CiAgICB2b2lkKiBpbnN0c1szXTsKICAgIGluc3RzWzBdID0gbnVsbHB0cjsKICAgIGluc3RzWzFdID0gcmVpbnRlcnByZXRfY2FzdDx2b2lkKj4oc3RhdGljX2Nhc3Q8dWludHB0cl90PigweDEwKSk7CiAgICBpbnN0c1syXSA9IGJ1ZjsKICAgIGZvciAoaW50IGkgPSAwOyBpIDwgMzsgKytpKSB7CiAgICAgICAgaW50IGNvZGUgPSBndWFyZGVkX2d1YXJkX2NhbGwoaW5zdHNbaV0sIG51bGxwdHIsIG51bGxwdHIsIG51bGxwdHIpOwogICAgICAgIGNoYXIgYls4MF07CiAgICAgICAgaWYgKGNvZGUgPT0gMCkgewogICAgICAgICAgICBzdGQ6OnNucHJpbnRmKGIsIHNpemVvZihiKSwgInNlbGZfdGVzdFslZF09b2tcbiIsIGkpOwogICAgICAgIH0gZWxzZSB7CiAgICAgICAgICAgIHN0ZDo6c25wcmludGYoYiwgc2l6ZW9mKGIpLCAic2VsZl90ZXN0WyVkXT1leGNlcHRpb24gMHgleFxuIiwgaSwKICAgICAgICAgICAgICAgICAgICAgICAgICBzdGF0aWNfY2FzdDx1bnNpZ25lZCBpbnQ+KGNvZGUpKTsKICAgICAgICB9CiAgICAgICAgb3V0ICs9IGI7CiAgICB9CiAgICBvdXQgKz0gdnhiOjpkdW1wX2hvb2soKTsKICAgIHJldHVybiBvdXQ7Cn0KLy8gLS0tIGVuZCBob29rIHNlbGYgdGVzdCBoZWxwZXJzIC0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCgp2b2lkIHdyaXRlX3N0YXR1cyhjb25zdCBzdGQ6OndzdHJpbmcmIGRpciwgY29uc3QgY2hhciogc3RhdGUsIHVuc2lnbmVkIGxvbmcgbG9uZyBydW5zLAogICAgICAgICAgICAgICAgICB1bnNpZ25lZCBsb25nIGxvbmcgbGFzdF9zZXEsIGJvb2wgbGFzdF9vaywgZG91YmxlIGxhc3RfbXMsCiAgICAgICAgICAgICAgICAgIHVuc2lnbmVkIGxvbmcgbG9uZyB0aW1lb3V0X2NvdW50LCBjb25zdCBzdGQ6OnN0cmluZyYgbGFzdF9lcnJvcikgewogICAgc3RkOjpzdHJpbmcgczsKICAgIHMgKz0gImV4ZWN1dG9yPVZvcnRleFxuIjsKICAgIHMgKz0gInZlcnNpb249IiBWWF9WRVJTSU9OX1NUUklORyAiXG4iOwogICAgcyArPSAidGFyZ2V0PSIgVlhfVEFSR0VUX1ZFUlNJT04gIlxuIjsKICAgIHMgKz0gInBpZD0iICsgc3RkOjp0b19zdHJpbmcoR2V0Q3VycmVudFByb2Nlc3NJZCgpKSArICJcbiI7CiAgICBzICs9ICJzdGF0ZT0iICsgc3RkOjpzdHJpbmcoc3RhdGUpICsgIlxuIjsKICAgIHMgKz0gInJ1bnM9IiArIHN0ZDo6dG9fc3RyaW5nKHJ1bnMpICsgIlxuIjsKICAgIHMgKz0gImxhc3Rfc2VxPSIgKyBzdGQ6OnRvX3N0cmluZyhsYXN0X3NlcSkgKyAiXG4iOwogICAgcyArPSBzdGQ6OnN0cmluZygibGFzdF9vaz0iKSArIChsYXN0X29rID8gIjEiIDogIjAiKSArICJcbiI7CiAgICB7CiAgICAgICAgY2hhciBidWZbNDhdOwogICAgICAgIHN0ZDo6c25wcmludGYoYnVmLCBzaXplb2YoYnVmKSwgIiUuMmYiLCBsYXN0X21zKTsKICAgICAgICBzICs9ICJsYXN0X21zPSIgKyBzdGQ6OnN0cmluZyhidWYpICsgIlxuIjsKICAgIH0KICAgIHMgKz0gInRpbWVvdXRzPSIgKyBzdGQ6OnRvX3N0cmluZyh0aW1lb3V0X2NvdW50KSArICJcbiI7CiAgICBzICs9ICJoZWFydGJlYXRfbXM9IiArIHN0ZDo6dG9fc3RyaW5nKEdldFRpY2tDb3VudDY0KCkpICsgIlxuIjsKICAgIHMgKz0gImRsbF9iYXNlPSIgKyBoZXhfcHRyKGdfbW9kdWxlKSArICJcbiI7CiAgICBzICs9ICJsYXN0X2Vycm9yPSIgKyBsYXN0X2Vycm9yICsgIlxuIjsKICAgIHZ4aXBjOjp3cml0ZV9maWxlX2F0b21pYyh2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInN0YXR1cy50eHQiKSwgcyk7Cn0KCkRXT1JEIFdJTkFQSSB3b3JrZXJfdGhyZWFkKExQVk9JRCkgewogICAgLy8gT25lIHdvcmtlciBwZXIgcHJvY2Vzcy4gIE1hbnVhbCBtYXBwaW5nIHR3aWNlIG11c3Qgbm90IGNyZWF0ZSB0d28gc3RhdGVzLgogICAgc3RkOjp3c3RyaW5nIG11dGV4X25hbWUgPSBMIkxvY2FsXFxWb3J0ZXhFeGVjV29ya2VyXyIgKyBzdGQ6OnRvX3dzdHJpbmcoR2V0Q3VycmVudFByb2Nlc3NJZCgpKTsKICAgIEhBTkRMRSBtdXRleCA9IENyZWF0ZU11dGV4VyhudWxscHRyLCBUUlVFLCBtdXRleF9uYW1lLmNfc3RyKCkpOwogICAgaWYgKCFtdXRleCkgcmV0dXJuIDA7CiAgICBpZiAoR2V0TGFzdEVycm9yKCkgPT0gRVJST1JfQUxSRUFEWV9FWElTVFMpIHsKICAgICAgICBDbG9zZUhhbmRsZShtdXRleCk7CiAgICAgICAgcmV0dXJuIDA7CiAgICB9CgogICAgLy8gTGV0IGEgbm9ybWFsIExvYWRMaWJyYXJ5ICh0aGUgdGVzdCBob3N0KSBmaW5pc2ggbG9hZGVyIHdvcmsgYmVmb3JlIHRoZQogICAgLy8gd29ya2VyIHN0YXJ0cyB0b3VjaGluZyBmaWxlcyBhbmQgdGhyZWFkcy4gIDEuNSBzIGlzIGVub3VnaDsgdGhlIG9sZCA2MCBzCiAgICAvLyB3YWl0IG1hZGUgVnhEaWFnLnBzMSB0aW1lIG91dCBiZWZvcmUgdGhlIGZpcnN0IHNjYW4gZXZlbiBzdGFydGVkLgogICAgU2xlZXAoMTUwMCk7CgogICAgY29uc3Qgc3RkOjp3c3RyaW5nIGRpciA9IHZ4aXBjOjpkaXJfZm9yX3BpZChHZXRDdXJyZW50UHJvY2Vzc0lkKCkpOwogICAgdnhpcGM6OmVuc3VyZV9kaXIodnhpcGM6OnRlbXBfcm9vdCgpKTsKICAgIHZ4aXBjOjplbnN1cmVfZGlyKGRpcik7CgogICAgLy8gUmVtb3ZlIHN0YWxlIHJlcXVlc3QvcmVzdWx0IGZpbGVzIGZyb20gYW4gb2xkZXIgcHJvY2VzcyB0aGF0IGhhZCB0aGlzIFBJRC4KICAgIHZ4aXBjOjpkZWxldGVfZmlsZSh2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInJlcS5zZXEiKSk7CiAgICB2eGlwYzo6ZGVsZXRlX2ZpbGUodnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJyZXEudHh0IikpOwogICAgdnhpcGM6OmRlbGV0ZV9maWxlKHZ4aXBjOjpwYXRoX2luX2RpcihkaXIsIEwib3V0LnR4dCIpKTsKICAgIHZ4aXBjOjpkZWxldGVfZmlsZSh2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInN0YXR1cy50eHQiKSk7CgogICAgdng6OkVuZ2luZSBlbmdpbmU7CiAgICBzdGQ6OnN0cmluZyBpbml0X2Vycm9yOwogICAgaWYgKCFlbmdpbmUuaW5pdCgmaW5pdF9lcnJvcikpIHsKICAgICAgICB3cml0ZV9zdGF0dXMoZGlyLCAiZXJyb3IiLCAwLCAwLCBmYWxzZSwgMC4wLCAwLCAiZW5naW5lIGluaXQ6ICIgKyBpbml0X2Vycm9yKTsKICAgICAgICBSZWxlYXNlTXV0ZXgobXV0ZXgpOwogICAgICAgIENsb3NlSGFuZGxlKG11dGV4KTsKICAgICAgICByZXR1cm4gMDsKICAgIH0KCiAgICB1bnNpZ25lZCBsb25nIGxvbmcgcnVucyA9IDA7CiAgICB1bnNpZ25lZCBsb25nIGxvbmcgbGFzdF9zZXEgPSAwOwogICAgdW5zaWduZWQgbG9uZyBsb25nIHRpbWVvdXRfY291bnQgPSAwOwogICAgYm9vbCBsYXN0X29rID0gdHJ1ZTsKICAgIGRvdWJsZSBsYXN0X21zID0gMC4wOwogICAgc3RkOjpzdHJpbmcgbGFzdF9lcnJvcjsKCiAgICAvLyBNYXJrIHJlYWR5IEZJUlNUIHNvIHRoZSBpbmplY3RvciBzZWVzIGEgaGVhcnRiZWF0IGV2ZW4gaWYgdGhlCiAgICAvLyBkaWFnbm9zdGljIHNjYW4gdGFrZXMgYSB3aGlsZS4gIFNjYW4gcnVucyBhZnRlcndhcmRzIChib3VuZGVkKS4KICAgIHdyaXRlX3N0YXR1cyhkaXIsICJyZWFkeSIsIHJ1bnMsIGxhc3Rfc2VxLCBsYXN0X29rLCBsYXN0X21zLCB0aW1lb3V0X2NvdW50LCBsYXN0X2Vycm9yKTsKICAgIHVuc2lnbmVkIGxvbmcgbG9uZyBsYXN0X3N0YXR1c190aWNrID0gR2V0VGlja0NvdW50NjQoKTsKCiAgICAvLyBSdW4gb25lIGRpYWdub3N0aWMgc2NhbiBhdCBzdGFydHVwLiBUaGUgc2NhbiB1c2VzIHNhZmUgcHJvYmVzIG9ubHkuCiAgICB2eGlwYzo6d3JpdGVfZmlsZV9hdG9taWModnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJzY2FuLnN0YXJ0ZWQiKSwgIjEiKTsKICAgIHsKICAgICAgICB2eGI6OlNjYW5SZXN1bHQgc3IgPSB2eGI6OnNjYW4oKTsKICAgICAgICB2eGlwYzo6d3JpdGVfZmlsZV9hdG9taWModnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJzY2FuLmRvbmUiKSwgIjEiKTsKICAgICAgICB2eGI6OndyaXRlX2RpYWcoZGlyLCBzciwgR2V0Q3VycmVudFByb2Nlc3NJZCgpKTsKICAgICAgICB2eGlwYzo6d3JpdGVfZmlsZV9hdG9taWModnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJkaWFnLndyaXR0ZW4iKSwgIjEiKTsKICAgIH0KCiAgICAvLyBPZmZzZXQgYm9vdHN0cmFwOiByZWFkIGRpYWcudHh0IG5leHQgdG8gVnhEbGwuZGxsIGlmIHByZXNlbnQuCiAgICB7CiAgICAgICAgd2NoYXJfdCBtb2RwYXRoW01BWF9QQVRIXTsgbW9kcGF0aFswXSA9IDA7CiAgICAgICAgaWYgKGdfbW9kdWxlICYmIEdldE1vZHVsZUZpbGVOYW1lVyhnX21vZHVsZSwgbW9kcGF0aCwgTUFYX1BBVEgpKSB7CiAgICAgICAgICAgIHN0ZDo6d3N0cmluZyBtcCA9IG1vZHBhdGg7CiAgICAgICAgICAgIHNpemVfdCBzbGFzaCA9IG1wLmZpbmRfbGFzdF9vZihMIlxcLyIpOwogICAgICAgICAgICBzdGQ6OndzdHJpbmcgZGxsX2RpciA9IChzbGFzaCA9PSBzdGQ6OndzdHJpbmc6Om5wb3MpID8gTCIuIiA6IG1wLnN1YnN0cigwLCBzbGFzaCk7CiAgICAgICAgICAgIHN0ZDo6d3N0cmluZyBkaWFnX3cgPSBkbGxfZGlyICsgTCJcXGRpYWcudHh0IjsKICAgICAgICAgICAgaW50IG4gPSBXaWRlQ2hhclRvTXVsdGlCeXRlKENQX1VURjgsIDAsIGRpYWdfdy5jX3N0cigpLCAtMSwgbnVsbHB0ciwgMCwgbnVsbHB0ciwgbnVsbHB0cik7CiAgICAgICAgICAgIHN0ZDo6c3RyaW5nIGRpYWdfcGF0aDsKICAgICAgICAgICAgaWYgKG4gPiAwKSB7IGRpYWdfcGF0aC5yZXNpemUobiAtIDEpOyBXaWRlQ2hhclRvTXVsdGlCeXRlKENQX1VURjgsIDAsIGRpYWdfdy5jX3N0cigpLCAtMSwgZGlhZ19wYXRoLmRhdGEoKSwgbiwgbnVsbHB0ciwgbnVsbHB0cik7IH0KICAgICAgICAgICAgdnhiOjpPZmZzZXRUYWJsZSBvdDsKICAgICAgICAgICAgYm9vbCBsb2FkZWQgPSAhZGlhZ19wYXRoLmVtcHR5KCkgJiYgdnhiOjpsb2FkX2RpYWcoZGlhZ19wYXRoLCBvdCk7CiAgICAgICAgICAgIGJvb2wgYWxsX3JlcXVpcmVkID0gbG9hZGVkICYmIG90LmdhbWVfcHRyICYmIG90LnBsYXllcnNfcHRyICYmIG90LmxvY2FsX3BsYXllcl9wdHIgJiYgb3QuY2hhcmFjdGVyX3B0ciAmJiBvdC5odW1hbm9pZF9wdHIgJiYgb3Qud2Fsa3NwZWVkICE9IDAuMDsKICAgICAgICAgICAgc3RkOjpzdHJpbmcgbXNnOwogICAgICAgICAgICBpZiAoYWxsX3JlcXVpcmVkKSBtc2cgPSAicmVhbCB0cmVlIGVuYWJsZWQgKGRpYWcudHh0IGxvYWRlZClcbiI7CiAgICAgICAgICAgIGVsc2UgaWYgKGxvYWRlZCkgbXNnID0gImZha2UgdHJlZSBrZXB0OiBkaWFnLnR4dCBtaXNzaW5nIHJlcXVpcmVkIGtleXNcbiI7CiAgICAgICAgICAgIGVsc2UgbXNnID0gImZha2UgdHJlZSBrZXB0OiBubyBkaWFnLnR4dCBuZXh0IHRvIFZ4RGxsLmRsbFxuIjsKICAgICAgICAgICAgdnhpcGM6OndyaXRlX2ZpbGVfYXRvbWljKHZ4aXBjOjpwYXRoX2luX2RpcihkaXIsIEwicmVhbF90cmVlLnR4dCIpLCBtc2cpOwogICAgICAgIH0KICAgIH0KCiAgICAvLyBQdWJsaXNoIGhvb2sgYnVmZmVyIG1ldGFkYXRhIChidWZmZXIgbm90IHlldCBjYXB0dXJpbmcgdW50aWwgZW5hYmxlZCkuCiAgICB2eGI6OnB1Ymxpc2hfaG9va19tZXRhKGRpcik7CgogICAgY29uc3Qgc3RkOjp3c3RyaW5nIHNlcV9wYXRoID0gdnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJyZXEuc2VxIik7CiAgICBjb25zdCBzdGQ6OndzdHJpbmcgcmVxX3BhdGggPSB2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInJlcS50eHQiKTsKICAgIGNvbnN0IHN0ZDo6d3N0cmluZyBvdXRfcGF0aCA9IHZ4aXBjOjpwYXRoX2luX2RpcihkaXIsIEwib3V0LnR4dCIpOwoKICAgIGZvciAoOzspIHsKICAgICAgICBzdGQ6OnN0cmluZyBzZXFfdGV4dDsKICAgICAgICBpZiAodnhpcGM6OnJlYWRfZmlsZShzZXFfcGF0aCwgJnNlcV90ZXh0LCAxMjgpKSB7CiAgICAgICAgICAgIHVuc2lnbmVkIGxvbmcgbG9uZyBzZXEgPSB2eGlwYzo6cGFyc2VfdTY0KHNlcV90ZXh0KTsKICAgICAgICAgICAgaWYgKHNlcSAhPSAwICYmIHNlcSAhPSBsYXN0X3NlcSkgewogICAgICAgICAgICAgICAgbGFzdF9zZXEgPSBzZXE7CiAgICAgICAgICAgICAgICBzdGQ6OnN0cmluZyBzY3JpcHQ7CiAgICAgICAgICAgICAgICBib29sIHJlYWRfb2sgPSB2eGlwYzo6cmVhZF9maWxlKHJlcV9wYXRoLCAmc2NyaXB0LCA0ICogMTAyNCAqIDEwMjQpOwogICAgICAgICAgICAgICAgdng6OkV4ZWNSZXN1bHQgcmVzdWx0OwogICAgICAgICAgICAgICAgaWYgKCFyZWFkX29rKSB7CiAgICAgICAgICAgICAgICAgICAgcmVzdWx0Lm9rID0gZmFsc2U7CiAgICAgICAgICAgICAgICAgICAgcmVzdWx0Lm91dHB1dCA9ICJbZXJyb3JdIGNvdWxkIG5vdCByZWFkIHJlcXVlc3QgZmlsZVxuIjsKICAgICAgICAgICAgICAgICAgICBsYXN0X2Vycm9yID0gImNvdWxkIG5vdCByZWFkIHJlcXVlc3QgZmlsZSI7CiAgICAgICAgICAgICAgICB9IGVsc2UgaWYgKHNjcmlwdC5maW5kKCItLSB2eF93b3JsZF9wcm9iZSIpICE9IHN0ZDo6c3RyaW5nOjpucG9zKSB7CiAgICAgICAgICAgICAgICAgICAgcmVzdWx0Lm9rID0gdHJ1ZTsKICAgICAgICAgICAgICAgICAgICByZXN1bHQub3V0cHV0ID0gdnhiOjp3b3JsZF9wcm9iZShkaXIpOwogICAgICAgICAgICAgICAgICAgIHJlc3VsdC50aW1lZF9vdXQgPSBmYWxzZTsKICAgICAgICAgICAgICAgICAgICByZXN1bHQuZWxhcHNlZF9tcyA9IDAuMDsKICAgICAgICAgICAgICAgICAgICBsYXN0X2Vycm9yID0gIiI7CiAgICAgICAgICAgICAgICB9IGVsc2UgewogICAgICAgICAgICAgICAgICAgIHJlc3VsdCA9IGVuZ2luZS5leGVjdXRlKHNjcmlwdCwgIj12b3J0ZXgiLCAxNTAwMCk7CiAgICAgICAgICAgICAgICAgICAgbGFzdF9lcnJvciA9IHJlc3VsdC5vayA/ICIiIDogInNjcmlwdCBlcnJvciI7CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICBpZiAocmVzdWx0LnRpbWVkX291dCkgKyt0aW1lb3V0X2NvdW50OwogICAgICAgICAgICAgICAgKytydW5zOwogICAgICAgICAgICAgICAgbGFzdF9vayA9IHJlc3VsdC5vazsKICAgICAgICAgICAgICAgIGxhc3RfbXMgPSByZXN1bHQuZWxhcHNlZF9tczsKICAgICAgICAgICAgICAgIC8vIFdyaXRlIHN0YXR1cyBCRUZPUkUgb3V0LnR4dCBzbyBhIGNsaWVudCB0aGF0IHNlZXMgdGhlIHJlc3VsdAogICAgICAgICAgICAgICAgLy8gYWxzbyBzZWVzIGEgZnJlc2ggaGVhcnRiZWF0LiBUaGlzIGF2b2lkcyB0aGUgcmVjb3ZlciByYWNlIGluCiAgICAgICAgICAgICAgICAvLyB0ZXN0cy9pcGNfdGVzdC5wczEgKCJ3b3JrZXIgcmVjb3ZlcnMgYWZ0ZXIgYSB0aW1lb3V0IikuCiAgICAgICAgICAgICAgICB3cml0ZV9zdGF0dXMoZGlyLCAicmVhZHkiLCBydW5zLCBsYXN0X3NlcSwgbGFzdF9vaywgbGFzdF9tcywgdGltZW91dF9jb3VudCwgbGFzdF9lcnJvcik7CiAgICAgICAgICAgICAgICBsYXN0X3N0YXR1c190aWNrID0gR2V0VGlja0NvdW50NjQoKTsKCiAgICAgICAgICAgICAgICB2eGlwYzo6d3JpdGVfZmlsZV9hdG9taWMob3V0X3BhdGgsIHZ4aXBjOjptYWtlX291dHB1dChzZXEsIHJlc3VsdC5vaywgcmVzdWx0Lm91dHB1dCkpOwogICAgICAgICAgICB9CiAgICAgICAgfQoKICAgICAgICB1bnNpZ25lZCBsb25nIGxvbmcgbm93ID0gR2V0VGlja0NvdW50NjQoKTsKICAgICAgICBpZiAobm93IC0gbGFzdF9zdGF0dXNfdGljayA+PSA0MDApIHsKICAgICAgICAgICAgd3JpdGVfc3RhdHVzKGRpciwgInJlYWR5IiwgcnVucywgbGFzdF9zZXEsIGxhc3Rfb2ssIGxhc3RfbXMsIHRpbWVvdXRfY291bnQsIGxhc3RfZXJyb3IpOwogICAgICAgICAgICBsYXN0X3N0YXR1c190aWNrID0gbm93OwogICAgICAgIH0KCiAgICAgICAgLy8gT24tZGVtYW5kIGRpYWdub3N0aWM6IFZ4UnVuLmV4ZSAtLWRpYWcgd3JpdGVzIGRpYWcudHJpZ2dlcjsgd2Ugc2NhbgogICAgICAgIC8vIGFnYWluIGFuZCBvdmVyd3JpdGUgZGlhZy50eHQuCiAgICAgICAgaWYgKHZ4Yjo6Y29uc3VtZV9kaWFnX3RyaWdnZXIoZGlyKSkgewogICAgICAgICAgICB2eGI6OlNjYW5SZXN1bHQgc3IgPSB2eGI6OnNjYW4oKTsKICAgICAgICAgICAgdnhiOjp3cml0ZV9kaWFnKGRpciwgc3IsIEdldEN1cnJlbnRQcm9jZXNzSWQoKSk7CiAgICAgICAgfQoKICAgICAgICAvLyBPbi1kZW1hbmQgTHVhIGR1bXA6IFZ4UnVuLmV4ZSAtLWR1bXAtbHVhIHdyaXRlcyBkdW1wX2x1YS50cmlnZ2VyOwogICAgICAgIC8vIHdlIHNjYW4gYW5kIHdyaXRlIGR1bXBfbHVhLnR4dC4KICAgICAgICBpZiAodnhiOjpjb25zdW1lX2R1bXBfbHVhX3RyaWdnZXIoZGlyKSkgewogICAgICAgICAgICBzdGQ6OnN0cmluZyBkdW1wID0gdnhiOjpkdW1wX2x1YSgpOwogICAgICAgICAgICB2eGlwYzo6d3JpdGVfZmlsZV9hdG9taWModnhpcGM6OnBhdGhfaW5fZGlyKGRpciwgTCJkdW1wX2x1YS50eHQiKSwgZHVtcCk7CiAgICAgICAgfQoKICAgICAgICAvLyBPbi1kZW1hbmQgaG9vayBzZWxmIHRlc3QgaXMgaGFuZGxlZCBhZnRlciB0aGUgaG9vayB0b2dnbGUgYmVsb3csCiAgICAgICAgLy8gc28gYSBob29rLnNlbGZfdGVzdCBwcmVzZW50IGF0IGxvYWQgdGltZSBpcyBsZWZ0IHVudG91Y2hlZCB1bnRpbAogICAgICAgIC8vIHRoZSBob29rIGhhcyBhY3R1YWxseSBiZWVuIGVuYWJsZWQuCgogICAgICAgIC8vIE9uLWRlbWFuZCBSSVAgc2FtcGxlcjogVnhSdW4uZXhlIC0tc2FtcGxlLXJpcCB3cml0ZXMgc2FtcGxlLnRyaWdnZXIuCiAgICAgICAgewogICAgICAgICAgICBzdGQ6OndzdHJpbmcgc3AgPSB2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInNhbXBsZS50cmlnZ2VyIik7CiAgICAgICAgICAgIGlmICh2eGlwYzo6ZmlsZV9leGlzdHMoc3ApKSB7CiAgICAgICAgICAgICAgICB2eGlwYzo6ZGVsZXRlX2ZpbGUoc3ApOwogICAgICAgICAgICAgICAgdnhiOjpzYW1wbGVfcmlwX2hpc3RvZ3JhbShkaXIsIDQwLCA1MDApOwogICAgICAgICAgICAgICAgdnhpcGM6OndyaXRlX2ZpbGVfYXRvbWljKHZ4aXBjOjpwYXRoX2luX2RpcihkaXIsIEwic2FtcGxlLmRvbmUiKSwgIjEiKTsKICAgICAgICAgICAgfQogICAgICAgIH0KCiAgICAgICAgLy8gT24tZGVtYW5kIGhvb2sgZHVtcDogVnhSdW4uZXhlIC0tZHVtcC1ob29rIHdyaXRlcyBkdW1wX2hvb2sudHJpZ2dlcjsKICAgICAgICAvLyB3ZSB3cml0ZSBkdW1wX2hvb2sudHh0LgogICAgICAgIGlmICh2eGI6OmNvbnN1bWVfZHVtcF9ob29rX3RyaWdnZXIoZGlyKSkgewogICAgICAgICAgICBzdGQ6OnN0cmluZyBkdW1wID0gdnhiOjpkdW1wX2hvb2soKTsKICAgICAgICAgICAgdnhpcGM6OndyaXRlX2ZpbGVfYXRvbWljKHZ4aXBjOjpwYXRoX2luX2RpcihkaXIsIEwiZHVtcF9ob29rLnR4dCIpLCBkdW1wKTsKICAgICAgICB9CgogICAgICAgIC8vIE9uLWRlbWFuZCBwYXJ0cyBkdW1wOiBWeFJ1bi5leGUgLS1kdW1wLXBhcnRzIHdyaXRlcyBkdW1wX3BhcnRzLnRyaWdnZXI7CiAgICAgICAgLy8gd2Ugd3JpdGUgcGFydHNfZHVtcC50eHQuCiAgICAgICAgaWYgKHZ4Yjo6Y29uc3VtZV9kdW1wX3BhcnRzX3RyaWdnZXIoZGlyKSkgewogICAgICAgICAgICBzdGQ6OnN0cmluZyBkdW1wID0gdnhiOjpkdW1wX3BhcnRzKGRpcik7CiAgICAgICAgICAgIHZ4aXBjOjp3cml0ZV9maWxlX2F0b21pYyh2eGlwYzo6cGF0aF9pbl9kaXIoZGlyLCBMInBhcnRzX2R1bXAudHh0IiksIGR1bXApOwogICAgICAgIH0KCiAgICAgICAgLy8gSG9vayB0b2dnbGU6IFZ4UnVuIC0tZW5hYmxlLWhvb2sgLyAtLWRpc2FibGUtaG9vay4KICAgICAgICB7CiAgICAgICAgICAgIGludCBodCA9IHZ4Yjo6Y29uc3VtZV9ob29rX3RvZ2dsZShkaXIpOwogICAgICAgICAgICBpZiAoaHQgPT0gMSkgewogICAgICAgICAgICAgICAgSE1PRFVMRSBtb2QgPSBHZXRNb2R1bGVIYW5kbGVXKG51bGxwdHIpOwogICAgICAgICAgICAgICAgc3RkOjpzdHJpbmcgYmVmb3JlID0gaGV4MjQocmVpbnRlcnByZXRfY2FzdDx1aW50cHRyX3Q+KG1vZCkgKyAweDIzMjE0MjApOwogICAgICAgICAgICAgICAgc3RkOjpzdHJpbmcgcHJvcF9iZWZvcmUgPSBoZX
+// VxDll.dll - injected into Vortex.exe (or VxTestTarget.exe for tests).
+//
+// The DLL is manual mapped because Vortex enables the binary-signature process
+// mitigation.  DllMain starts one worker thread.  The worker owns a separate
+// Luau state with the executor environment, polls the per-process IPC folder and
+// runs scripts there.  It never calls into Vortex's own Luau state.
+
+#define _WIN32_WINNT 0x0A00
+#include <windows.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
+#include "vx_engine.h"
+#include "../common/vx_ipc.h"
+#include "vx_bridge.h"
+#include "vx_offsets.h"
+
+#ifndef VX_VERSION_STRING
+#define VX_VERSION_STRING "0.1.0"
+#endif
+#ifndef VX_TARGET_VERSION
+#define VX_TARGET_VERSION "0.12.0"
+#endif
+
+namespace {
+
+HMODULE g_module = nullptr;
+
+// A manual-mapped image is not in the loader's module list, so the Windows
+// unwinder cannot find its .pdata entries.  Both C++ exceptions and the
+// setjmp/longjmp path of Luau need those entries.  Register them once from
+// DllMain.  A normally loaded copy (for diagnostics) is already registered.
+void register_unwind_tables(HMODULE mod) {
+    HMODULE known = nullptr;
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                               GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCWSTR>(&register_unwind_tables), &known) &&
+        known == mod) {
+        return;
+    }
+    unsigned char* base = reinterpret_cast<unsigned char*>(mod);
+    const IMAGE_DOS_HEADER* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE || dos->e_lfanew <= 0) return;
+    const IMAGE_NT_HEADERS64* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+    const IMAGE_DATA_DIRECTORY& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    if (dir.VirtualAddress == 0 || dir.Size < sizeof(RUNTIME_FUNCTION)) return;
+    PRUNTIME_FUNCTION table = reinterpret_cast<PRUNTIME_FUNCTION>(base + dir.VirtualAddress);
+    RtlAddFunctionTable(table, dir.Size / sizeof(RUNTIME_FUNCTION), reinterpret_cast<DWORD64>(mod));
+}
+
+std::string hex_ptr(const void* p) {
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "0x%llx", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)));
+    return buf;
+}
+
+// --- hook self test helpers ------------------------------------------------
+std::string hex24(uintptr_t addr) {
+    unsigned char raw[24];
+    SIZE_T got = 0;
+    if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(addr), raw, sizeof(raw), &got) ||
+        got != sizeof(raw)) {
+        return std::string("(unreadable)");
+    }
+    std::string s;
+    char h[4];
+    for (int i = 0; i < 24; ++i) {
+        std::snprintf(h, sizeof(h), "%02x", raw[i]);
+        s += h;
+        if (i + 1 < 24) s += " ";
+    }
+    return s;
+}
+
+// No C++ objects in this function: MSVC rejects __try in a function that
+// needs object unwinding (C2712).
+int guarded_guard_call(void* i0, void* i1, void* i2, void* i3) {
+    HMODULE mod = GetModuleHandleW(nullptr);
+    uintptr_t target = reinterpret_cast<uintptr_t>(mod) + 0x2321420;
+    typedef void(__fastcall *GuardFn)(void*, void*, void*, void*);
+    GuardFn fn = reinterpret_cast<GuardFn>(target);
+    __try {
+        fn(i0, i1, i2, i3);
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return static_cast<int>(GetExceptionCode());
+    }
+}
+
+std::string hook_self_test_run() {
+    std::string out;
+    HMODULE mod = GetModuleHandleW(nullptr);
+    uintptr_t target = reinterpret_cast<uintptr_t>(mod) + 0x2321420;
+    out += "guard_bytes=" + hex24(target) + "\n";
+    unsigned char buf[64];
+    std::memset(buf, 0, sizeof(buf));
+    void* insts[3];
+    insts[0] = nullptr;
+    insts[1] = reinterpret_cast<void*>(static_cast<uintptr_t>(0x10));
+    insts[2] = buf;
+    for (int i = 0; i < 3; ++i) {
+        int code = guarded_guard_call(insts[i], nullptr, nullptr, nullptr);
+        char b[80];
+        if (code == 0) {
+            std::snprintf(b, sizeof(b), "self_test[%d]=ok\n", i);
+        } else {
+            std::snprintf(b, sizeof(b), "self_test[%d]=exception 0x%x\n", i,
+                          static_cast<unsigned int>(code));
+        }
+        out += b;
+    }
+    out += vxb::dump_hook();
+    return out;
+}
+// --- end hook self test helpers --------------------------------------------
+
+void write_status(const std::wstring& dir, const char* state, unsigned long long runs,
+                  unsigned long long last_seq, bool last_ok, double last_ms,
+                  unsigned long long timeout_count, const std::string& last_error) {
+    std::string s;
+    s += "executor=Vortex\n";
+    s += "version=" VX_VERSION_STRING "\n";
+    s += "target=" VX_TARGET_VERSION "\n";
+    s += "pid=" + std::to_string(GetCurrentProcessId()) + "\n";
+    s += "state=" + std::string(state) + "\n";
+    s += "runs=" + std::to_string(runs) + "\n";
+    s += "last_seq=" + std::to_string(last_seq) + "\n";
+    s += std::string("last_ok=") + (last_ok ? "1" : "0") + "\n";
+    {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "%.2f", last_ms);
+        s += "last_ms=" + std::string(buf) + "\n";
+    }
+    s += "timeouts=" + std::to_string(timeout_count) + "\n";
+    s += "heartbeat_ms=" + std::to_string(GetTickCount64()) + "\n";
+    s += "dll_base=" + hex_ptr(g_module) + "\n";
+    s += "last_error=" + last_error + "\n";
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"status.txt"), s);
+}
+
+DWORD WINAPI worker_thread(LPVOID) {
+    // One worker per process.  Manual mapping twice must not create two states.
+    std::wstring mutex_name = L"Local\\VortexExecWorker_" + std::to_wstring(GetCurrentProcessId());
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, mutex_name.c_str());
+    if (!mutex) return 0;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(mutex);
+        return 0;
+    }
+
+    // Let a normal LoadLibrary (the test host) finish loader work before the
+    // worker starts touching files and threads.  1.5 s is enough; the old 60 s
+    // wait made VxDiag.ps1 time out before the first scan even started.
+    Sleep(1500);
+
+    const std::wstring dir = vxipc::dir_for_pid(GetCurrentProcessId());
+    vxipc::ensure_dir(vxipc::temp_root());
+    vxipc::ensure_dir(dir);
+
+    // Remove stale request/result files from an older process that had this PID.
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"req.seq"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"req.txt"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"out.txt"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"status.txt"));
+
+    vx::Engine engine;
+    std::string init_error;
+    if (!engine.init(&init_error)) {
+        write_status(dir, "error", 0, 0, false, 0.0, 0, "engine init: " + init_error);
+        ReleaseMutex(mutex);
+        CloseHandle(mutex);
+        return 0;
+    }
+
+    unsigned long long runs = 0;
+    unsigned long long last_seq = 0;
+    unsigned long long timeout_count = 0;
+    bool last_ok = true;
+    double last_ms = 0.0;
+    std::string last_error;
+
+    // Mark ready FIRST so the injector sees a heartbeat even if the
+    // diagnostic scan takes a while.  Scan runs afterwards (bounded).
+    write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+    unsigned long long last_status_tick = GetTickCount64();
+
+    // Run one diagnostic scan at startup. The scan uses safe probes only.
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.started"), "1");
+    {
+        vxb::ScanResult sr = vxb::scan();
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.done"), "1");
+        vxb::write_diag(dir, sr, GetCurrentProcessId());
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.written"), "1");
+    }
+
+    // Offset bootstrap: read diag.txt next to VxDll.dll if present.
+    {
+        wchar_t modpath[MAX_PATH]; modpath[0] = 0;
+        if (g_module && GetModuleFileNameW(g_module, modpath, MAX_PATH)) {
+            std::wstring mp = modpath;
+            size_t slash = mp.find_last_of(L"\\/");
+            std::wstring dll_dir = (slash == std::wstring::npos) ? L"." : mp.substr(0, slash);
+            std::wstring diag_w = dll_dir + L"\\diag.txt";
+            int n = WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string diag_path;
+            if (n > 0) { diag_path.resize(n - 1); WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, diag_path.data(), n, nullptr, nullptr); }
+            vxb::OffsetTable ot;
+            bool loaded = !diag_path.empty() && vxb::load_diag(diag_path, ot);
+            bool all_required = loaded && ot.game_ptr && ot.players_ptr && ot.local_player_ptr && ot.character_ptr && ot.humanoid_ptr && ot.walkspeed != 0.0;
+            std::string msg;
+            if (all_required) msg = "real tree enabled (diag.txt loaded)\n";
+            else if (loaded) msg = "fake tree kept: diag.txt missing required keys\n";
+            else msg = "fake tree kept: no diag.txt next to VxDll.dll\n";
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"real_tree.txt"), msg);
+        }
+    }
+
+    // Publish hook buffer metadata (buffer not yet capturing until enabled).
+    vxb::publish_hook_meta(dir);
+
+    const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
+    const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
+    const std::wstring out_path = vxipc::path_in_dir(dir, L"out.txt");
+
+    for (;;) {
+        std::string seq_text;
+        if (vxipc::read_file(seq_path, &seq_text, 128)) {
+            unsigned long long seq = vxipc::parse_u64(seq_text);
+            if (seq != 0 && seq != last_seq) {
+                last_seq = seq;
+                std::string script;
+                bool read_ok = vxipc::read_file(req_path, &script, 4 * 1024 * 1024);
+                vx::ExecResult result;
+                if (!read_ok) {
+                    result.ok = false;
+                    result.output = "[error] could not read request file\n";
+                    last_error = "could not read request file";
+                } else if (script.find("-- vx_world_probe") != std::string::npos) {
+                    result.ok = true;
+                    result.output = vxb::world_probe(dir);
+                    result.timed_out = false;
+                    result.elapsed_ms = 0.0;
+                    last_error = "";
+                } else {
+                    result = engine.execute(script, "=vortex", 15000);
+                    last_error = result.ok ? "" : "script error";
+                }
+                if (result.timed_out) ++timeout_count;
+                ++runs;
+                last_ok = result.ok;
+                last_ms = result.elapsed_ms;
+                // Write status BEFORE out.txt so a client that sees the result
+                // also sees a fresh heartbeat. This avoids the recover race in
+                // tests/ipc_test.ps1 ("worker recovers after a timeout").
+                write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+                last_status_tick = GetTickCount64();
+
+                vxipc::write_file_atomic(out_path, vxipc::make_output(seq, result.ok, result.output));
+            }
+        }
+
+        unsigned long long now = GetTickCount64();
+        if (now - last_status_tick >= 400) {
+            write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+            last_status_tick = now;
+        }
+
+        // On-demand diagnostic: VxRun.exe --diag writes diag.trigger; we scan
+        // again and overwrite diag.txt.
+        if (vxb::consume_diag_trigger(dir)) {
+            vxb::ScanResult sr = vxb::scan();
+            vxb::write_diag(dir, sr, GetCurrentProcessId());
+        }
+
+        // On-demand Lua dump: VxRun.exe --dump-lua writes dump_lua.trigger;
+        // we scan and write dump_lua.txt.
+        if (vxb::consume_dump_lua_trigger(dir)) {
+            std::string dump = vxb::dump_lua();
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.txt"), dump);
+        }
+
+        // On-demand hook self test is handled after the hook toggle below,
+        // so a hook.self_test present at load time is left untouched until
+        // the hook has actually been enabled.
+
+        // On-demand RIP sampler: VxRun.exe --sample-rip writes sample.trigger.
+        {
+            std::wstring sp = vxipc::path_in_dir(dir, L"sample.trigger");
+            if (vxipc::file_exists(sp)) {
+                vxipc::delete_file(sp);
+                vxb::sample_rip_histogram(dir, 40, 500);
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"sample.done"), "1");
+            }
+        }
+
+        // On-demand hook dump: VxRun.exe --dump-hook writes dump_hook.trigger;
+        // we write dump_hook.txt.
+        if (vxb::consume_dump_hook_trigger(dir)) {
+            std::string dump = vxb::dump_hook();
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_hook.txt"), dump);
+        }
+
+        // On-demand parts dump: VxRun.exe --dump-parts writes dump_parts.trigger;
+        // we write parts_dump.txt.
+        if (vxb::consume_dump_parts_trigger(dir)) {
+            std::string dump = vxb::dump_parts(dir);
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"parts_dump.txt"), dump);
+        }
+
+        // Hook toggle: VxRun --enable-hook / --disable-hook.
+        {
+            int ht = vxb::consume_hook_toggle(dir);
+            if (ht == 1) {
+                HMODULE mod = GetModuleHandleW(nullptr);
+                std::string before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
+                std::string prop_before = hex
