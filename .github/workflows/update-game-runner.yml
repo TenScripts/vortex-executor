@@ -1,0 +1,58 @@
+name: Update game-runner to download artifact
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          ref: cc17289a269a7ecededae52dd0b07b4dd4cbbb4c
+      - name: Apply edit
+        run: |
+          python3 - <<'PY'
+          p='.github/workflows/game-runner.yml'
+          s=open(p).read()
+          start=s.index('      - name: Clone Luau 0.665')
+          end=s.index('      - name: Probe Vortex on the runner')
+          new='''      - name: Download executor build hooktest18
+        if: steps.vortex.outputs.have_vortex == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: VortexExecutor-win64-hooktest18
+          run-id: 52439051615
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build\\download
+
+      - name: Stage executor build hooktest18
+        id: stage
+        if: steps.vortex.outputs.have_vortex == 'true'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $PWD 'build\\bin'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = Get-ChildItem -Path (Join-Path $PWD 'build\\download') -Filter 'VortexExecutor-win64.zip' -Recurse | Select-Object -First 1
+          if (-not $zip) { $zip = Get-ChildItem -Path (Join-Path $PWD 'build\\download') -Filter '*.zip' -Recurse | Select-Object -First 1 }
+          if (-not $zip) { throw 'executor zip not found in downloaded artifact' }
+          Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
+          Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table -AutoSize
+          'staged=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+'''
+          s=s.replace(s[start:end],new)
+          s=s.replace("if: steps.vortex.outputs.have_vortex == 'true' && steps.build.outcome == 'success' && inputs.attach_executor != 'false'",
+                      "if: steps.vortex.outputs.have_vortex == 'true' && steps.stage.outcome == 'success' && inputs.attach_executor != 'false'")
+          open(p,'w').write(s)
+          print('done')
+          PY
+          git config user.name updater
+          git config user.email updater@users.noreply.github.com
+          git checkout -b tmp-main 2>/dev/null || git checkout tmp-main
+          git add .github/workflows/game-runner.yml
+          git commit -m "game-runner: download artifact hooktest18 instead of build"
+          git push origin HEAD:main
