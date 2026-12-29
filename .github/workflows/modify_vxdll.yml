@@ -1,6 +1,7 @@
 name: Modify VxDll
 
-on: [push, workflow_dispatch]
+on:
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,7 +25,7 @@ jobs:
         }'
           new = old + '\n\n        std::wstring st_path = vxicp::path_in_dir(dir, L\"hook.self_test\");\n        if (vxicp::file_exists(st_path)) {\n            vxicp::delete_file(st_path);\n            std::string out;\n            vxb::hook_self_test(out);\n            vxicp::write_file_atomic(vxicp::path_in_dir(dir, L\"hook_self_test.txt\"), out);\n        }'
           if 'hook.self_test' not in s:
-              assert old in s
+              assert old in s, 'anchor not found'
               s = s.replace(old, new, 1)
               open(p, 'w').write(s)
               print('patched')
