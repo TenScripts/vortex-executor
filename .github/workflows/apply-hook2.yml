@@ -14,14 +14,18 @@ jobs:
         with:
           ref: hook-test
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Decode and apply
+      - name: Apply
         run: |
-          for i in 0 1 2 3; do base64 -d .github/h2_$i.b64 > /tmp/c$i; done
-          cat /tmp/c0 /tmp/c1 /tmp/c2 /tmp/c3 > /tmp/all.patch
-          git apply -p1 --verbose /tmp/all.patch
-          rm -f .github/h2_0.b64 .github/h2_1.b64 .github/h2_2.b64 .github/h2_3.b64
+          set -e
+          cat .github/h2_0.b64 .github/h2_1.b64 .github/h2_2.b64 .github/h2_3.b64 > /tmp/all.patch
+          patch -p1 -F3 < /tmp/all.patch || true
+          rm -f src/dll/vxdll.cpp.orig src/dll/vxdll.cpp.rej
+          git checkout HEAD -- src/dll/vxdll.cpp
+          git apply -p1 --verbose .github/h2_d.b64
+          sed -i 's/uints0_t/uint32_t/g' src/dll/vx_bridge.cpp
+          rm -f .github/h2_0.b64 .github/h2_1.b64 .github/h2_2.b64 .github/h2_3.b64 .github/h2_d.b64
           git config user.name patcher
           git config user.email patcher@users.noreply.github.com
           git add -A
-          git diff --cached --quiet || git commit -m "dll: add property hook at RVA 0x2329030 and thread RIP sampler"
+          git commit -m "dll: add property hook at RVA 0x2329030 and thread RIP sampler"
           git push origin HEAD:hook-test
