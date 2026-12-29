@@ -1,0 +1,3 @@
+# hook.self_test.txt did NOT appear in artifact vortex-game-runner-66-1.
+# The trigger file ipc/hook.self_test remained unconsumed: build3 vxdll.cpp lacks
+# the hook.self_test IPC block, so no result was written.
