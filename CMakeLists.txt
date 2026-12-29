@@ -91,6 +91,14 @@ if(MSVC)
   target_compile_options(vx_bridge_chain_test PRIVATE /W3 /utf-8)
 endif()
 
+# Hook stub test: synthetic guard to prove the record path without a game.
+add_executable(hook_stub_test tests/hook_stub_test.cpp src/dll/vx_bridge.cpp)
+target_include_directories(hook_stub_test PRIVATE src/dll src/common src/engine)
+target_compile_definitions(hook_stub_test PRIVATE _WIN32_WINNT=0x0A00 NOMINMAX)
+if(MSVC)
+  target_compile_options(hook_stub_test PRIVATE /W3 /utf-8)
+endif()
+
 # ---------------------------------------------------------------------------
 # Windows components
 # ---------------------------------------------------------------------------
