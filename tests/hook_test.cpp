@@ -6,17 +6,16 @@
 #include <string>
 
 int main() {
-    HMODULE mod = GetModuleHandleW(nullptr);
-    uintptr_t base = reinterpret_cast<uintptr_t>(mod);
-    uintptr_t target = base + 0x2321420;
-
-    void* mem = VirtualAlloc(reinterpret_cast<void*>(target), 4096,
-                             MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!mem || mem != reinterpret_cast<void*>(target)) {
-        std::printf("FAIL: could not allocate stub at 0x%llx\n",
-                    (unsigned long long)target);
+    void* mem = VirtualAlloc(nullptr, 4096, MEM_COMMIT | MEM_RESERVE,
+                             PAGE_EXECUTE_READWRITE);
+    if (!mem) {
+        std::printf("FAIL: could not allocate executable stub\n");
         return 1;
     }
+
+    uintptr_t target = reinterpret_cast<uintptr_t>(mem);
+    // Fake module base so target == base + 0x2321420, as install_instance_hook expects.
+    uintptr_t base = target - 0x2321420;
 
     unsigned char code[] = {
         0x48, 0x89, 0xC8,
