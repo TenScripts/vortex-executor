@@ -1,0 +1,26 @@
+name: Fix runner-live-test script only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: runner-live-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fix
+        run: |
+          set -e
+          sed -i 's/\$sample\.FileDest/\$sampleDest/g' tools/runner/Live-VortexScan.ps1
+          grep -n 'sampleDest' tools/runner/Live-VortexScan.ps1
+          git config user.name fixer
+          git config user.email fixer@users.noreply.github.com
+          git add tools/runner/Live-VortexScan.ps1
+          git commit -m "runner: fix sample result save in live script"
+          git push origin HEAD:runner-live-test
