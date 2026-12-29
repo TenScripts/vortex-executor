@@ -86,9 +86,13 @@ jobs:
       - name: Run hook_stub_test
         shell: pwsh
         run: |
-          .\build\bin\hook_stub_test.exe > hook_stub_test.out.txt 2>&1
-          $code = $LASTEXITCODE
-          Write-Host "EXITCODE=$code"
+          "RUNNING" | Out-File hook_stub_test.out.txt -Encoding utf8
+          $p = Start-Process -FilePath .\build\bin\hook_stub_test.exe -NoNewWindow -PassThru -RedirectStandardOutput stdout.txt -RedirectStandardError stderr.txt
+          $p.WaitForExit()
+          $code = $p.ExitCode
+          "EXITCODE=$code" | Out-File hook_stub_test.out.txt -Append
+          if (Test-Path stdout.txt) { Get-Content stdout.txt | Out-File hook_stub_test.out.txt -Append }
+          if (Test-Path stderr.txt) { "STDERR:" | Out-File hook_stub_test.out.txt -Append; Get-Content stderr.txt | Out-File hook_stub_test.out.txt -Append }
           Get-Content hook_stub_test.out.txt
           if ($code -ne 0) { throw "hook_stub_test failed: $code" }
 
