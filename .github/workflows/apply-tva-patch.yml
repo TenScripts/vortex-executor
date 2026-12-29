@@ -1,0 +1,20 @@
+name: Apply TVA patch
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply patch
+        run: |
+          git config user.name patcher
+          git config user.email patcher@users.noreply.github.com
+          git apply --verbose tools/runner/tva.patch
+          git add tools/runner/Test-VortexAttach.ps1
+          git commit -m "attach: trigger hook.self_test and capture hook_patch.txt"
+          git push
