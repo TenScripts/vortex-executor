@@ -48,6 +48,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "vx_engine_test failed: $LASTEXITCODE" }
           & .\build\bin\vx_bridge_chain_test.exe
           if ($LASTEXITCODE -ne 0) { throw "vx_bridge_chain_test failed: $LASTEXITCODE" }
+          & .\build\bin\vx_hook_test.exe
+          if ($LASTEXITCODE -ne 0) { throw "vx_hook_test failed: $LASTEXITCODE" }
 
       - name: Run manual-map and IPC tests through VxDll.dll
         shell: pwsh
