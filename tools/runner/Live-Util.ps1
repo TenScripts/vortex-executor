@@ -29,7 +29,7 @@ param([string]$Text)
 Set-Clipboard -Value $Text
 Start-Sleep -Milliseconds 350
 if ((Get-Clipboard -Raw) -ne $Text) { Log 'WARN clipboard readback mismatch' }
-[System.Windows.Forms.SendKeys]::SendWait('^v')
+[RunnerInput]::Paste()
 Start-Sleep -Milliseconds 350
 }
 function Save-Shot {
@@ -175,6 +175,12 @@ public static void Wheel(int delta, int count) {
 for (int i = 0; i < count; i++) { mouse_event(0x0800, 0, 0, unchecked((uint)delta), UIntPtr.Zero); Thread.Sleep(150); }
 }
 public static void Key(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); Thread.Sleep(100); keybd_event(vk, 0, 2, UIntPtr.Zero); }
+public static void Paste() {
+keybd_event(0x11, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
+keybd_event(0x56, 0, 0, UIntPtr.Zero); Thread.Sleep(100);
+keybd_event(0x56, 0, 2, UIntPtr.Zero); Thread.Sleep(100);
+keybd_event(0x11, 0, 2, UIntPtr.Zero);
+}
 public static void KeyDown(byte vk) { keybd_event(vk, 0, 0, UIntPtr.Zero); }
 public static void KeyUp(byte vk) { keybd_event(vk, 0, 2, UIntPtr.Zero); }
 }
