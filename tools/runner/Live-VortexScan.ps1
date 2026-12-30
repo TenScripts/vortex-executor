@@ -15,6 +15,32 @@ $dll = Join-Path $BinDir 'VxDll.dll'
 $script:proc = $null
 . (Join-Path $PSScriptRoot 'Live-Util.ps1')
 
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class UniTyper {
+    [DllImport("user32.dll")] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+    public const uint INPUT_KEYBOARD = 1;
+    public const uint KEYEVENTF_UNICODE = 4;
+    public const uint KEYEVENTF_KEYUP = 2;
+    public static void Type(string text) {
+        foreach (char c in text) {
+            INPUT[] inputs = new INPUT[2];
+            inputs[0].type = INPUT_KEYBOARD;
+            inputs[0].ki.wScan = (ushort)c;
+            inputs[0].ki.dwFlags = KEYEVENTF_UNICODE;
+            inputs[1].type = INPUT_KEYBOARD;
+            inputs[1].ki.wScan = (ushort)c;
+            inputs[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+            SendInput(2, inputs, Marshal.SizeOf(typeof(INPUT)));
+            System.Threading.Thread.Sleep(30);
+        }
+    }
+}
+'@
+
 function Paste-Text {
     param([string]$Text)
     try { Set-Clipboard -Value $Text } catch {}
@@ -24,8 +50,10 @@ function Paste-Text {
 }
 function Type-Text {
     param([string]$Text)
-    $escaped = $Text -replace '([+^%~(){}\[\]])', '{$1}'
-    [System.Windows.Forms.SendKeys]::SendWait($escaped)
+    $h = Get-VortexWin
+    [RunnerInput]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 200
+    [UniTyper]::Type($Text)
     Start-Sleep -Milliseconds 500
 }
 function Start-Vortex {
