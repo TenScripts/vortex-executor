@@ -152,19 +152,18 @@ jobs:
                 Write-Host 'no session.json inside artifact'
               }
             } else {
-              Write-Host 'no vortex-session artifacts'
-              }
+              Write-Host 'no vortex-session artifacts found'
             }
-            } catch {
-              Write-Host "RESTORE FAILED: $($_.Exception.Message)"
-            }
+          } catch {
+            Write-Host "RESTORE FAILED: $($_.Exception.Message)"
+          }
 
       - name: Players dump watcher
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
           $lines = @(
-            '$root = Join-Path $env:TEMP ''vortex_exec'',
+            '$root = Join-Path $env:TEMP ''vortex_exec''',
             '$out = $env:OUT_DIR',
             'for ($i = 0; $i -lt 18; $i++) {',
             '  Start-Sleep -Seconds 20',
@@ -172,7 +171,7 @@ jobs:
             '  $dirs = Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue',
             '  foreach ($d in $dirs) {',
             '    $dump = Join-Path $d.FullName ''players_dump.txt''',
-            '    if (Test-Path -LiteralPath $dump) { continue }',
+            '  if (Test-Path -LiteralPath $dump) { continue }',
             '    $t = Join-Path $d.FullName ''dump_players.trigger''',
             '    try { Set-Content -LiteralPath $t -Value ''1'' -NoNewline } catch {}',
             '  }',
