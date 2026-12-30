@@ -103,12 +103,12 @@ jobs:
           path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
-      - name: Download executor build hooktest41
+      - name: Download executor build hooktest42
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest41
-          run-id: 52669236781
+          name: VortexExecutor-win64-hooktest42
+          run-id: 52673068393
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
@@ -152,18 +152,19 @@ jobs:
                 Write-Host 'no session.json inside artifact'
               }
             } else {
-              Write-Host 'no vortex-session artifacts found'
+              Write-Host 'no vortex-session artifacts'
+              }
             }
-          } catch {
-            Write-Host "RESTORE FAILED: $($_.Exception.Message)"
-          }
+            } catch {
+              Write-Host "RESTORE FAILED: $($_.Exception.Message)"
+            }
 
       - name: Players dump watcher
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
           $lines = @(
-            '$root = Join-Path $env:TEMP ''vortex_exec''',
+            '$root = Join-Path $env:TEMP ''vortex_exec'',
             '$out = $env:OUT_DIR',
             'for ($i = 0; $i -lt 18; $i++) {',
             '  Start-Sleep -Seconds 20',
