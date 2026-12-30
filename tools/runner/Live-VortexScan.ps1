@@ -22,6 +22,12 @@ function Paste-Text {
     [RunnerInput]::Paste()
     Start-Sleep -Milliseconds 900
 }
+function Type-Text {
+    param([string]$Text)
+    $escaped = $Text -replace '([+^%~(){}\[\]])', '{$1}'
+    [System.Windows.Forms.SendKeys]::SendWait($escaped)
+    Start-Sleep -Milliseconds 500
+}
 function Start-Vortex {
 param([string[]]$VArgs=@())
 $p = Start-Process -FilePath $VortexExe -WorkingDirectory (Split-Path -Parent $VortexExe) -ArgumentList $VArgs -PassThru
@@ -60,7 +66,7 @@ Save-Shot "signin-$Attempt-0-form.png"
 Click-Rel 511 354 "username box attempt $Attempt"
 Start-Sleep -Milliseconds 700
 Save-Shot "signin-$Attempt-1-username-focus.png"
-Paste-Text $env:VORTEX_USER
+Type-Text $env:VORTEX_USER
 Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-2-user-entered.png"
 Click-Rel 511 410 "password box attempt $Attempt"
