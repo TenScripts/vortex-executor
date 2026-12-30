@@ -1,0 +1,24 @@
+name: Apply deref fix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: hook-test
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Patch source and push
+        run: |
+          python3 tools/apply_deref_fix.py
+          git config user.name "deref-fix-bot"
+          git config user.email "deref-fix-bot@users.noreply.github.com"
+          git add src/dll/vx_bridge.cpp
+          git commit -m "fix deref in world probe: read class record ptr at heap hit" || true
+          git push
