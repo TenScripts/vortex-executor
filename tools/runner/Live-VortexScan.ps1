@@ -45,6 +45,9 @@ function Paste-Text {
     param([string]$Text)
     try { Set-Clipboard -Value $Text } catch {}
     Start-Sleep -Milliseconds 200
+    $h = Get-VortexWin
+    [RunnerInput]::SetForegroundWindow($h) | Out-Null
+    Start-Sleep -Milliseconds 200
     [RunnerInput]::Paste()
     Start-Sleep -Milliseconds 900
 }
@@ -91,7 +94,7 @@ Save-Shot "signin-$Attempt-0-form.png"
 Click-Rel 511 354 "username box attempt $Attempt"
 Start-Sleep -Milliseconds 700
 Save-Shot "signin-$Attempt-1-username-focus.png"
-Type-Text $env:VORTEX_USER
+Paste-Text $env:VORTEX_USER
 Start-Sleep -Milliseconds 1200
 Save-Shot "signin-$Attempt-2-user-entered.png"
 Click-Rel 511 410 "password box attempt $Attempt"
