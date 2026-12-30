@@ -13,6 +13,16 @@ bool rpm(uintptr_t addr, void* buf, size_t n) {
     SIZE_T got = 0;
     return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(addr), buf, n, &got) && got == n;
 }
+bool read_str_local(uintptr_t base, std::string* text) {
+    uint64_t p = 0, l = 0;
+    if (!rpm(base, &p, 8) || !rpm(base + 8, &l, 8)) return false;
+    if (!p || p < 0x10000 || l == 0 || l > 256) return false;
+    std::vector<uint8_t> b(static_cast<size_t>(l));
+    if (!rpm(p, b.data(), b.size())) return false;
+    for (size_t i = 0; i < b.size(); ++i) if (b[i] < 0x20 || b[i] > 0x7e) return false;
+    text->assign(reinterpret_cast<const char*>(b.data()), b.size());
+    return true;
+}
 }
 
 std::string dump_players(const std::wstring& dir) {
@@ -62,9 +72,31 @@ std::string dump_players(const std::wstring& dir) {
     if (!pr && !hr) { out += "no_player_or_humanoid_class_records\n"; return out; }
 
     int raw_hits = 0, name_passed = 0;
-    std::vector<PlayerHit> hits = scan_player_instances(pr, hr, &raw_hits, &name_passed);
+    std::vector<uintptr_t> raw_addrs;
+    std::vector<PlayerHit> hits = scan_player_instances(pr, hr, &raw_hits, &name_passed, &raw_addrs);
     std::snprintf(b, sizeof(b), "raw_hits=%d name_passed=%d hits=%d\n", raw_hits, name_passed, (int)hits.size());
     out += b;
+
+    for (uintptr_t h : raw_addrs) {
+        uint64_t v = 0;
+        rpm(h, &v, 8);
+        const char* cname = (v == mb + pr) ? "Player" : ((v == mb + hr) ? "Humanoid" : "unknown");
+        std::snprintf(b, sizeof(b), "raw_hit addr=0x%llx class=%s\n", (unsigned long long)h, cname);
+        out += b;
+        bool any = false;
+        for (uintptr_t base = h; base + 0x200 >= h && base >= h - 0x200; base -= 8) {
+            std::string t;
+            if (read_str_local(base, &t)) {
+                std::snprintf(b, sizeof(b), "  name-passing base=0x%llx hit-base=0x%llx name=\"%s\"\n",
+                              (unsigned long long)base, (unsigned long long)(h - base), t.c_str());
+                out += b;
+                any = true;
+            }
+            if (base == 0) break;
+        }
+        if (!any) out += "  (no name-passing base within 0x200)\n";
+    }
+
     for (const auto& h : hits) {
         std::snprintf(b, sizeof(b), "%s instance=0x%llx cls=0x%llx name=%s slot=0x%x\n",
                       h.clsname.c_str(), (unsigned long long)h.instance,
