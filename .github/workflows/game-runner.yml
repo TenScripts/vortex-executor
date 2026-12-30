@@ -103,16 +103,16 @@ jobs:
           path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
-      - name: Download executor build hooktest39
+      - name: Download executor build hooktest41
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest39
-          run-id: 52664916393
+          name: VortexExecutor-win64-hooktest41
+          run-id: 52669236781
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
-      - name: Stage executor build hooktest39
+      - name: Stage executor build hooktest41
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
