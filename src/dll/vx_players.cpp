@@ -203,7 +203,6 @@ std::string dump_players(const std::wstring& dir) {
             out += "  (instance memory not readable)\n";
         }
     }
-    // slot scan for histogram
     std::vector<uintptr_t> slots[2];
     {
         uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
@@ -225,7 +224,7 @@ std::string dump_players(const std::wstring& dir) {
                         for (size_t i = 0; i + 8 <= n; i += 8) {
                             uint64_t v = 0; std::memcpy(&v, buf.data() + i, 8);
                             for (int ti = 0; ti < 2; ++ti) {
-                                if (v == targets[ti].va && slots[ti].size() < 500) slots[ti].push_back(base + off + i);
+                                if (v == targets[ti] && slots[ti].size() < 500) slots[ti].push_back(base + off + i);
                             }
                         }
                         scanned += n;
@@ -254,7 +253,6 @@ std::string dump_players(const std::wstring& dir) {
             }
         }
     }
-    // top3 offsets
     for (int ti = 0; ti < 2; ++ti) {
         const char* nm = (ti==0)?"Player":"Humanoid";
         std::vector<int> cnt(0x400/8 + 1, 0);
@@ -286,7 +284,6 @@ std::string dump_players(const std::wstring& dir) {
                           off, v[k].first, (unsigned long long)ex, nmstr.c_str(), (int)nmstr.size()); out += b;
         }
     }
-    // humanoid string locations
     out += "humanoid_string_locations:\n";
     {
         const char* needle = "Humanoid";
@@ -325,7 +322,6 @@ std::string dump_players(const std::wstring& dir) {
         }
         if (locs.empty()) out += "  (none)\n";
     }
-    // humanoid candidates
     out += "humanoid_candidates:\n";
     {
         int printed = 0;
