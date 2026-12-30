@@ -27,9 +27,11 @@ bool read_str(uintptr_t base, std::string* text) {
 }
 
 std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t humanoid_rva,
-                                            int* raw_hits, int* name_passed) {
+                                            int* raw_hits, int* name_passed,
+                                            std::vector<uintptr_t>* raw_hit_addrs) {
     if (raw_hits) *raw_hits = 0;
     if (name_passed) *name_passed = 0;
+    if (raw_hit_addrs) raw_hit_addrs->clear();
     std::vector<PlayerHit> out;
     uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     struct Target { const char* name; uintptr_t va; };
@@ -66,6 +68,9 @@ std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t hum
         addr = base + rsz;
     }
     if (raw_hits) *raw_hits = static_cast<int>(hits.size());
+    if (raw_hit_addrs) {
+        for (const auto& h : hits) raw_hit_addrs->push_back(h.first);
+    }
 
     const int offsets[] = {0x98, 0x80, 0x88, 0x90, 0xa0, 0xa8, 0xb0, 0xb8};
     for (const auto& h : hits) {
