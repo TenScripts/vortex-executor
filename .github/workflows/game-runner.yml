@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       vortex_archive_url:
-        description: 'Temporary zip URL for Vortex.exe or its split parts. Leave empty when the cache or VORTEX_WIN_TOKEN has Vortex.'
+        description: 'Temporary zip URL for Vortex.exe.'
         required: false
         type: string
       build_executor:
-        description: 'Build VxDll.dll and the injector before testing (true), or only probe Vortex (false).'
+        description: 'Build before testing.'
         required: false
         default: 'true'
         type: choice
@@ -16,7 +16,7 @@ on:
           - 'true'
           - 'false'
       attach_executor:
-        description: 'Inject VxDll.dll and run print("hello") after Vortex opens a window (true), or skip (false).'
+        description: 'Inject after Vortex opens a window.'
         required: false
         default: 'true'
         type: choice
@@ -24,7 +24,7 @@ on:
           - 'true'
           - 'false'
       run_probe:
-        description: 'Run the long flag/renderer probe before other steps (true), or skip it for a faster UI-only run (false).'
+        description: 'Run the renderer probe first.'
         required: false
         default: 'true'
         type: choice
@@ -85,7 +85,6 @@ jobs:
           if (-not (Test-Path -LiteralPath $env:VORTEX_EXE)) {
             if ([string]::IsNullOrWhiteSpace($env:VORTEX_ARCHIVE_URL) -and [string]::IsNullOrWhiteSpace($env:VORTEX_WIN_TOKEN)) {
               Write-Host '::notice::Vortex 0.12.0 is not in the Actions cache and no source is configured.'
-              Write-Host 'Set the VORTEX_WIN_TOKEN secret, or run this workflow manually with vortex_archive_url.'
               'have_vortex=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
               exit 0
             }
@@ -104,16 +103,16 @@ jobs:
           path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
-      - name: Download executor build 88ad7fec
+      - name: Download executor build hooktest37
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest34
-          run-id: 52650355793
+          name: VortexExecutor-win64-hooktest37
+          run-id: 52661830860
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
-      - name: Stage executor build 88ad7fec
+      - name: Stage executor build hooktest37
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
@@ -158,6 +157,37 @@ jobs:
           } catch {
             Write-Host "RESTORE FAILED: $($_.Exception.Message)"
           }
+
+      - name: Players dump watcher
+        if: steps.vortex.outputs.have_vortex == 'true'
+        shell: pwsh
+        run: |
+          $lines = @(
+            '$root = Join-Path $env:TEMP ''vortex_exec''',
+            '$out = $env:OUT_DIR',
+            'for ($i = 0; $i -lt 18; $i++) {',
+            '  Start-Sleep -Seconds 20',
+            '  if (-not (Test-Path -LiteralPath $root)) { continue }',
+            '  $dirs = Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue',
+            '  foreach ($d in $dirs) {',
+            '    $dump = Join-Path $d.FullName ''players_dump.txt''',
+            '    if (Test-Path -LiteralPath $dump) { continue }',
+            '    $t = Join-Path $d.FullName ''dump_players.trigger''',
+            '    try { Set-Content -LiteralPath $t -Value ''1'' -NoNewline } catch {}',
+            '  }',
+            '  Start-Sleep -Seconds 15',
+            '  foreach ($d in $dirs) {',
+            '    $dump = Join-Path $d.FullName ''players_dump.txt''',
+            '    if (Test-Path -LiteralPath $dump) {',
+            '      Copy-Item -LiteralPath $dump -Destination (Join-Path $out (''players_dump_'' + $d.Name + ''.txt'')) -Force -ErrorAction SilentlyContinue',
+            '    }',
+            '  }',
+            '}'
+          )
+          $text = $lines -join "`n"
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($text))
+          Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-EncodedCommand',$enc) -WindowStyle Hidden
+          Write-Host 'players watcher started'
 
       - name: Live scan in a real game
         id: live
