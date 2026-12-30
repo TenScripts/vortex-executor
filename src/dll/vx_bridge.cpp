@@ -1465,8 +1465,9 @@ bool wp_read_class_name(uintptr_t cls, std::string* text, std::string* hexout) {
 struct WpHit { int kind; uintptr_t hit; const char* tname; };
 struct WpInst {
     uintptr_t hit = 0;      // address where class record pointer is stored
-    uintptr_t instance = 0; // hit - 0x98
-    uintptr_t cls = 0;      // class record pointer stored at hit
+    uintptr_t instance = 0; // resolved instance base
+    int instance_off = 0x98; // offset within instance where class record pointer lives
+    uintptr_t cls = 0;      // class record pointer stored at hit (read via deref)
     const char* tname = "";
     std::string clsname, clsname_hex;
     std::string name, name_hex;
@@ -1526,10 +1527,27 @@ static std::vector<WpInst> wp_build_instances(const std::vector<WpHit>& hits) {
     for (const auto& h : hits) {
         WpInst c;
         c.hit = h.hit;
-        c.instance = (h.hit >= 0x98) ? (h.hit - 0x98) : 0;
         c.tname = h.tname;
         uint64_t cls = 0;
         if (wp_rpm(h.hit, &cls, 8)) c.cls = cls;
+        int chosen = 0x98;
+        uintptr_t inst = 0;
+        {
+            std::string t, hx; uint64_t p = 0, l = 0;
+            uintptr_t cand = (h.hit >= 0x98) ? (h.hit - 0x98) : 0;
+            if (cand && wp_read_rust_string(cand, &t, &hx, &p, &l)) { inst = cand; chosen = 0x98; }
+            else {
+                for (int off = 0x80; off <= 0xb0; off += 8) {
+                    if (off == 0x98) continue;
+                    uintptr_t c2 = (h.hit >= (size_t)off) ? (h.hit - off) : 0;
+                    std::string t2, hx2; uint64_t p2 = 0, l2 = 0;
+                    if (c2 && wp_read_rust_string(c2, &t2, &hx2, &p2, &l2)) { inst = c2; chosen = off; break; }
+                }
+            }
+            if (!inst) { inst = (h.hit >= 0x98) ? (h.hit - 0x98) : 0; chosen = 0x98; }
+        }
+        c.instance = inst;
+        c.instance_off = chosen;
         std::string cn, cnh;
         wp_read_class_name(c.cls, &cn, &cnh);
         c.clsname = cn; c.clsname_hex = cnh;
@@ -1559,6 +1577,19 @@ std::string world_probe(const std::wstring& dir) {
     for (int i = 0; i < 5; ++i) { std::snprintf(b, sizeof(b), "%s:%llu ", names[i], (unsigned long long)hit_counts[i]); out += b; }
     out += "\n";
 
+    // Resolved instance offset distribution.
+    {
+        int offc[8] = {0,0,0,0,0,0,0,0};
+        for (const auto& c : insts) {
+            int idx = (c.instance_off - 0x80) / 8;
+            if (idx >= 0 && idx < 8) offc[idx]++;
+        }
+        out += "instance_offset_distribution=";
+        for (int i = 0; i < 8; ++i) {
+            char bb[64]; std::snprintf(bb, sizeof(bb), "0x%x:%d ", 0x80 + i*8, offc[i]); out += bb;
+        }
+        out += "\n";
+    }
     // First few instances and class names.
     out += "\nfirst_instances:\n";
     size_t shown = 0;
