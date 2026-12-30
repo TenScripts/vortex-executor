@@ -131,22 +131,32 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'vortex-session'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json" }
           try {
-            & gh artifact download vortex-session --repo TenScripts/vortex-executor --dir $dir 2>&1 | Out-Host
-          } catch { Write-Host "gh download failed: $_" }
-          $sf = $null
-          if (Test-Path -LiteralPath $dir) {
-            $sf = Get-ChildItem -Path $dir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1
-          }
-          if ($sf) {
-            $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
-            New-Item -ItemType Directory -Force -Path $dest | Out-Null
-            Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest 'session.json') -Force
-            Write-Host "restored session.json size=$($sf.Length) from $($sf.FullName)"
-          } else {
-            Write-Host 'no session.json to restore'
+            $art = Invoke-RestMethod -Uri "https://api.github.com/repos/TenScripts/vortex-executor/actions/artifacts?name=vortex-session&per_page=5" -Headers $headers
+            $latest = $art.artifacts | Sort-Object created_at -Descending | Select-Object -First 1
+            if ($latest) {
+              Write-Host "latest vortex-session artifact id=$($latest.id) created=$($latest.created_at) size=$($latest.size_in_bytes)"
+              $zip = Join-Path $env:RUNNER_TEMP 'vortex-session.zip'
+              Invoke-WebRequest -Uri $latest.archive_download_url -Headers $headers -OutFile $zip -UseBasicParsing
+              $extractDir = Join-Path $env:RUNNER_TEMP 'vortex-session'
+              if (Test-Path -LiteralPath $extractDir) { Remove-Item -LiteralPath $extractDir -Recurse -Force }
+              New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+              Expand-Archive -Path $zip -DestinationPath $extractDir -Force
+              $sf = Get-ChildItem -Path $extractDir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($sf) {
+                $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
+                New-Item -ItemType Directory -Force -Path $dest | Out-Null
+                Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest 'session.json') -Force
+                Write-Host "RESTORED session.json size=$($sf.Length) from $($sf.FullName)"
+              } else {
+                Write-Host 'no session.json inside artifact'
+              }
+            } else {
+              Write-Host 'no vortex-session artifacts found'
+            }
+          } catch {
+            Write-Host "RESTORE FAILED: $($_.Exception.Message)"
           }
 
       - name: Live scan in a real game
@@ -160,23 +170,6 @@ jobs:
           VORTEX_PASS: ${{ secrets.VORTEX_PASS }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          Write-Host "GH_VERSION: $(gh --version 2>&1 | Select-Object -First 1)"
-          $dir = Join-Path $env:RUNNER_TEMP 'vortex-session'
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Write-Host "GH_DOWNLOAD_START"
-          & gh artifact download vortex-session --repo TenScripts/vortex-executor --dir $dir 2>&1 | Out-Host
-          Write-Host "GH_DOWNLOAD_EXIT=$LASTEXITCODE"
-          $sf = $null
-          if (Test-Path -LiteralPath $dir) { $sf = Get-ChildItem -Path $dir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1 }
-          Write-Host "FOUND_SESSION=$($sf.FullName) SIZE=$($sf.Length)"
-          if ($sf) {
-            $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
-            New-Item -ItemType Directory -Force -Path $dest | Out-Null
-            Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest 'session.json') -Force
-            Write-Host "PRE_RESTORED size=$($sf.Length)"
-          } else {
-            Write-Host "PRE_RESTORE_FAILED no session.json"
-          }
           & .\tools\runner\Live-VortexScan.ps1 -VortexExe $env:VORTEX_EXE -BinDir (Join-Path $PWD 'build\bin') -OutDir $env:OUT_DIR
 
       - name: Upload runner evidence
