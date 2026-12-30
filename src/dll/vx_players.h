@@ -17,9 +17,11 @@ bool discover_player_rvas(uintptr_t* player_rva, uintptr_t* humanoid_rva);
 
 // Scan live instances of the given class-record RVAs (Player, Humanoid).
 // Returns only hits whose instance has a printable Name. raw_hits and
-// name_passed report counts when non-null.
+// name_passed report counts when non-null. raw_hit_addrs receives every
+// raw occurrence address when non-null.
 std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t humanoid_rva,
-                                            int* raw_hits = nullptr, int* name_passed = nullptr);
+                                            int* raw_hits = nullptr, int* name_passed = nullptr,
+                                            std::vector<uintptr_t>* raw_hit_addrs = nullptr);
 
 // Full text dump for players_dump.txt.
 std::string dump_players(const std::wstring& dir);
