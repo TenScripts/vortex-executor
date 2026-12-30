@@ -279,6 +279,8 @@ $r = Invoke-Tool -Label ("act_" + $a.N) -Exe $runner -ToolArgs @('--pid', "$($sc
 $record[("act_" + $a.N + "_exit")] = $r.ExitCode
 if ($a.N -eq 'walk') { [RunnerInput]::KeyUp(0x57) }
 }
+$dp = Invoke-Tool -Label 'dump_parts' -Exe $runner -ToolArgs @('--pid', "$($script:proc.Id)", '--dump-parts') -SaveName 'dump_parts.txt'
+$record.dump_parts_exit = $dp.ExitCode
 $d = Invoke-Tool -Label 'dump_hook' -Exe $runner -ToolArgs @('--pid', "$($script:proc.Id)", '--dump-hook') -SaveName 'dump_hook.txt'
 $record.dump_hook_exit = $d.ExitCode
 $record.dump_hook_output = $d.Text
