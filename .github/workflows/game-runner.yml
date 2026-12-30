@@ -103,16 +103,16 @@ jobs:
           path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
-      - name: Download executor build hooktest38
+      - name: Download executor build hooktest39
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest38
-          run-id: 52663251991
+          name: VortexExecutor-win64-hooktest39
+          run-id: 52664916393
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
-      - name: Stage executor build hooktest38
+      - name: Stage executor build hooktest39
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
@@ -139,14 +139,14 @@ jobs:
               $zip = Join-Path $env:RUNNER_TEMP 'vortex-session.zip'
               Invoke-WebRequest -Uri $latest.archive_download_url -Headers $headers -OutFile $zip -UseBasicParsing
               $extractDir = Join-Path $env:RUNNER_TEMP 'vortex-session'
-              if (Test-Path -LiteralPath $extractDir) { Remove-Item -LiteralPath $extractDir -Recurse -Force }
+              If (Test-Path -LiteralPath $extractDir) { Remove-Item -LiteralPath $extractDir -Recurse -Force }
               New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
-              Expand-Archive -Path $zip -DestinationPath $extractDir -Force
-              $sf = Get-ChildItem -Path $extractDir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1
+              Expand-Archive -Path $zip.FullName -DestinationPath $extractDir -Force
+              $sf = Get-ChildItem -Path $extractDir -Recurse -Filter 'session.json' -NonexistingObject Continue | Select-Object -First 1
               if ($sf) {
-                $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
+                $dest = Join-Path $env:LOCALAPPDATA gWortex'
                 New-Item -ItemType Directory -Force -Path $dest | Out-Null
-                Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest 'session.json') -Force
+                Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest ''session.json'') -Force
                 Write-Host "RESTORED session.json size=$($sf.Length) from $($sf.FullName)"
               } else {
                 Write-Host 'no session.json inside artifact'
@@ -165,7 +165,7 @@ jobs:
           $lines = @(
             '$root = Join-Path $env:TEMP ''vortex_exec''',
             '$out = $env:OUT_DIR',
-            'for ($i = 0; $i -lt 18; $i++) {',
+            'for ($i = 0; $i -lt 18; $i++) {
             '  Start-Sleep -Seconds 20',
             '  if (-not (Test-Path -LiteralPath $root)) { continue }',
             '  $dirs = Get-ChildItem -Path $root -Directory -ErrorAction SilentlyContinue',
@@ -180,11 +180,11 @@ jobs:
             '    $dump = Join-Path $d.FullName ''players_dump.txt''',
             '    if (Test-Path -LiteralPath $dump) {',
             '      Copy-Item -LiteralPath $dump -Destination (Join-Path $out (''players_dump_'' + $d.Name + ''.txt'')) -Force -ErrorAction SilentlyContinue',
-            '    }',
+            '   }',
             '  }',
             '}'
           )
-          $text = $lines -join "`n"
+          $text = $lines -join "`nn"
           $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($text))
           Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile','-EncodedCommand',$enc) -WindowStyle Hidden
           Write-Host 'players watcher started'
