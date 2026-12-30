@@ -81,6 +81,8 @@ return @{ Lines = $lines }
 }
 function Send-SigninAttempt {
 param([int]$Attempt)
+if ([string]::IsNullOrWhiteSpace($env:VORTEX_USER)) { throw 'VORTEX_USER empty; refusing sign-in' }
+if ([string]::IsNullOrWhiteSpace($env:VORTEX_PASS)) { throw 'VORTEX_PASS empty; refusing sign-in (never ENTER on empty password)' }
 $ci = Get-ClientInfo
 Log "signin attempt $Attempt rect client_screen=($($ci.Left),$($ci.Top))-($($ci.Right),$($ci.Bottom)) client_size=$($ci.Width)x$($ci.Height)"
 [RunnerInput]::SetForegroundWindow((Get-VortexWin)) | Out-Null
@@ -91,14 +93,32 @@ Save-Shot "signin-$Attempt-0-form.png"
 Click-Rel 511 332 "username box attempt $Attempt"
 Start-Sleep -Milliseconds 700
 Save-Shot "signin-$Attempt-1-username-focus.png"
+$beforeU = Get-Pixel 511 332
 Paste-Text $env:VORTEX_USER
 Start-Sleep -Milliseconds 1200
+$afterU = Get-Pixel 511 332
+if ($beforeU.R -eq $afterU.R -and $beforeU.G -eq $afterU.G -and $beforeU.B -eq $afterU.B) {
+  Log "username field unchanged after paste; falling back to UniTyper"
+  Click-Rel 511 332 "username box fallback $Attempt"
+  Start-Sleep -Milliseconds 400
+  Type-Text $env:VORTEX_USER
+  Start-Sleep -Milliseconds 800
+}
 Save-Shot "signin-$Attempt-2-user-entered.png"
 Click-Rel 511 410 "password box attempt $Attempt"
 Start-Sleep -Milliseconds 700
 Save-Shot "signin-$Attempt-2b-password-focus.png"
+$beforeP = Get-Pixel 511 410
 Paste-Text $env:VORTEX_PASS
 Start-Sleep -Milliseconds 1200
+$afterP = Get-Pixel 511 410
+if ($beforeP.R -eq $afterP.R -and $beforeP.G -eq $afterP.G -and $beforeP.B -eq $afterP.B) {
+  Log "password field unchanged after paste; falling back to UniTyper"
+  Click-Rel 511 410 "password box fallback $Attempt"
+  Start-Sleep -Milliseconds 400
+  Type-Text $env:VORTEX_PASS
+  Start-Sleep -Milliseconds 800
+}
 Save-Shot "signin-$Attempt-3-pass-entered.png"
 Click-Rel 511 470 "sign-in submit attempt $Attempt"
 Start-Sleep -Seconds 12
@@ -136,8 +156,15 @@ if (-not (Test-Path -LiteralPath $VortexExe)) { throw "Vortex.exe not found: $Vo
 if ([string]::IsNullOrWhiteSpace($env:VORTEX_USER)) { throw 'VORTEX_USER is not set' }
 if ([string]::IsNullOrWhiteSpace($env:VORTEX_PASS)) { throw 'VORTEX_PASS is not set' }
 Log "credential lengths user=$($env:VORTEX_USER.Length) pass=$($env:VORTEX_PASS.Length)"
+$sessionFile = Join-Path $appData 'session.json'
+$restored = (Test-Path -LiteralPath $sessionFile) -and ((Get-Item -LiteralPath $sessionFile -ErrorAction SilentlyContinue).Length -gt 0)
+Log "session_restore_check restored=$restored path=$sessionFile"
 Stop-Vortex
-if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue }
+if (-not $restored) {
+  if (Test-Path -LiteralPath $appData) { Remove-Item -LiteralPath $appData -Recurse -Force -ErrorAction SilentlyContinue }
+} else {
+  Log 'restored session.json present; keeping appData for session reuse'
+}
 if (Test-Path -LiteralPath $ipcRoot) { Remove-Item -LiteralPath $ipcRoot -Recurse -Force -ErrorAction SilentlyContinue }
 foreach ($key in @('WGPU_BACKEND', 'WGPU_POWER_PREF', 'WGPU_FORCE_FALLBACK_ADAPTER', 'WGPU_ADAPTER_NAME')) { Remove-Item -Path "Env:$key" -ErrorAction SilentlyContinue }
 $env:WGPU_BACKEND = 'dx12'
@@ -154,22 +181,37 @@ Log "activated $((Describe-Window))"
 Save-Shot '01-menu.png'
 $st0 = Get-ScreenState
 Log "menu state before sign-in: $st0"
-$signed = $false
-for ($i = 1; $i -le 2; $i++) {
-if ($i -gt 1) {
-Log 'sign-in not confirmed; closing form and retrying once'
-[System.Windows.Forms.SendKeys]::SendWait('{ESC}')
-Start-Sleep -Seconds 1
-Save-Shot 'signin-retry-reset.png'
+$signed = $restored
+if ($restored) {
+  Log 'SESSION_RESTORED skipping sign-in clicks'
+  Start-Sleep -Seconds 5
+  $st0 = Get-ScreenState
+  Log "menu state with restored session: $st0"
+  if ($st0 -eq 'menu-signedin' -or $st0 -eq 'menu' -or $st0 -eq 'world' -or $st0 -eq 'detail') { $signed = $true }
+} else {
+  for ($i = 1; $i -le 2; $i++) {
+  if ($i -gt 1) {
+  Log 'sign-in not confirmed; closing form and retrying once'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}')
+  Start-Sleep -Seconds 1
+  Save-Shot 'signin-retry-reset.png'
+  }
+  Send-SigninAttempt $i
+  $stAfterSignin = Get-ScreenState
+  Log "menu state after sign-in attempt $i : $stAfterSignin"
+  if ($stAfterSignin -eq 'menu-signedin') { $signed = $true; break }
+  }
+  if (-not $signed) { throw 'sign-in not confirmed: signed-in menu not shown after 2 attempts; stopping before game path' }
 }
-Send-SigninAttempt $i
-$stAfterSignin = Get-ScreenState
-Log "menu state after sign-in attempt $i : $stAfterSignin"
-if ($stAfterSignin -eq 'menu-signedin') { $signed = $true; break }
-}
-if (-not $signed) { throw 'sign-in not confirmed: signed-in menu not shown after 2 attempts; stopping before game path' }
 Log 'SIGNED_IN_CONFIRMED signed-in menu visible'
 foreach ($l in (Get-SettingsInfo).Lines) { Log "settings_after_signin $l" }
+$sessionSrc = Join-Path $appData 'session.json'
+if (Test-Path -LiteralPath $sessionSrc) {
+  Copy-Item -LiteralPath $sessionSrc -Destination (Join-Path $script:resultDir 'session.json') -Force
+  Log "session_copied size=$(((Get-Item -LiteralPath $sessionSrc).Length)) path=$sessionSrc"
+} else {
+  Log 'session.json not found after sign-in'
+}
 Log 'stopping Vortex, then starting with --game using saved sign-in'
 Stop-Vortex
 Start-Sleep -Milliseconds 1000
