@@ -1,1 +1,0 @@
-https://raw.githubusercontent.com/TenScripts/vortex-executor/runner-live-test/test_buffy.txt
