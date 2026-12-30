@@ -50,9 +50,6 @@ function Paste-Text {
 }
 function Type-Text {
     param([string]$Text)
-    $h = Get-VortexWin
-    [RunnerInput]::SetForegroundWindow($h) | Out-Null
-    Start-Sleep -Milliseconds 200
     [UniTyper]::Type($Text)
     Start-Sleep -Milliseconds 500
 }
@@ -214,7 +211,7 @@ Log "world not loaded after first attempt (state=$stGame); screenshot and retry 
 Save-Shot 'world-load-retry-before.png'
 $ci = Get-ClientInfo
 if ($stGame -eq 'menu' -or $stGame -eq 'menu-signedin') {
-Click-Rel ($ci.Width * 0.11) ($ci.Height * 0.39) 'retry first game card'
+Click-Rel ($ci.Width * 0.11) ($ci.Height * 0.39) 'first game card'
 Start-Sleep -Seconds 5
 Save-Shot 'world-load-retry-card.png'
 $stGame = Get-ScreenState
