@@ -125,19 +125,17 @@ jobs:
           Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
           Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table -AutoSize
 
-      - name: Download saved Vortex session artifact (optional)
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: vortex-session
-          path: ${{ runner.temp }}/vortex-session
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Place restored Vortex session (optional)
+      - name: Restore saved Vortex session (optional)
         continue-on-error: true
         shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'vortex-session'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          try {
+            & gh artifact download vortex-session --repo TenScripts/vortex-executor --dir $dir 2>&1 | Out-Host
+          } catch { Write-Host "gh download failed: $_" }
           $sf = $null
           if (Test-Path -LiteralPath $dir) {
             $sf = Get-ChildItem -Path $dir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1
