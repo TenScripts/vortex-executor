@@ -4,6 +4,8 @@
 #include <vector>
 #include <algorithm>
 #include <cstdio>
+#include <cmath>
+#include <string>
 
 namespace vxb {
 namespace {
@@ -130,5 +132,45 @@ std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t hum
         if (deduped.size() >= 16) break;
     }
     return deduped;
+}
+
+std::string dump_players(const std::wstring& dir) {
+    (void)dir;
+    std::string out;
+    char b[512];
+    uintptr_t pr = 0, hr = 0;
+    bool found = discover_player_rvas(&pr, &hr);
+    uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    std::snprintf(b, sizeof(b), "discover_ok=%d player_rva=0x%llx humanoid_rva=0x%llx module_base=0x%llx\n",
+                  found ? 1 : 0, (unsigned long long)pr, (unsigned long long)hr, (unsigned long long)mb);
+    out += b;
+    if (!pr && !hr) { out += "no_player_or_humanoid_class_records\n"; return out; }
+    std::vector<PlayerHit> hits = scan_player_instances(pr, hr);
+    std::snprintf(b, sizeof(b), "hits=%d\n", (int)hits.size());
+    out += b;
+    for (const auto& h : hits) {
+        std::snprintf(b, sizeof(b), "%s instance=0x%llx cls=0x%llx name=%s\n",
+                      h.clsname.c_str(), (unsigned long long)h.instance,
+                      (unsigned long long)h.cls, h.name.c_str());
+        out += b;
+        std::vector<uint8_t> buf(0x1000);
+        SIZE_T got = 0;
+        if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(h.instance), buf.data(), buf.size(), &got) && got >= 0x1000) {
+            out += "  floats 0.5..500:\n";
+            int n = 0;
+            for (size_t off = 0; off + 4 <= buf.size() && n < 200; off += 4) {
+                float f = 0.0f;
+                std::memcpy(&f, buf.data() + off, 4);
+                if (f >= 0.5f && f <= 500.0f && !std::isnan(f) && !std::isinf(f)) {
+                    std::snprintf(b, sizeof(b), "    0x%04llx = %g\n", (unsigned long long)off, (double)f);
+                    out += b; ++n;
+                }
+            }
+            if (n == 0) out += "    (none)\n";
+        } else {
+            out += "  (instance memory not readable)\n";
+        }
+    }
+    return out;
 }
 }
