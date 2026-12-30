@@ -203,6 +203,155 @@ std::string dump_players(const std::wstring& dir) {
             out += "  (instance memory not readable)\n";
         }
     }
+    // slot scan for histogram
+    std::vector<uintptr_t> slots[2];
+    {
+        uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
+        const uint64_t kCap = 2600000000ULL;
+        uint64_t scanned = 0;
+        uintptr_t targets[2] = { mb + pr, mb + hr };
+        while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi))) {
+            uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress); size_t rsz = mbi.RegionSize;
+            if (base + rsz < base) break;
+            bool ok = mbi.State == MEM_COMMIT && (mbi.Type == MEM_PRIVATE || mbi.Type == MEM_MAPPED) &&
+                      (mbi.Protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE)) &&
+                      !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS));
+            if (ok) {
+                std::vector<uint8_t> buf(1 << 20); size_t off = 0;
+                while (off < rsz && scanned < kCap) {
+                    size_t n = std::min<size_t>(1 << 20, rsz - off);
+                    if (n < 8) break;
+                    if (rpm(base + off, buf.data(), n)) {
+                        for (size_t i = 0; i + 8 <= n; i += 8) {
+                            uint64_t v = 0; std::memcpy(&v, buf.data() + i, 8);
+                            for (int ti = 0; ti < 2; ++ti) {
+                                if (v == targets[ti] && slots[ti].size() < 500) slots[ti].push_back(base + off + i);
+                            }
+                        }
+                        scanned += n;
+                    }
+                    off += n;
+                }
+            }
+            addr = base + rsz;
+        }
+    }
+    for (int ti = 0; ti < 2; ++ti) {
+        const char* nm = (ti==0)?"Player":"Humanoid";
+        std::snprintf(b, sizeof(b), "histogram %s (slots=%d):\n", nm, (int)slots[ti].size()); out += b;
+        std::vector<int> cnt(0x400/8 + 1, 0);
+        for (size_t s = 0; s < slots[ti].size(); ++s) {
+            for (int oi = 0; oi <= 0x400; oi += 8) {
+                uintptr_t inst = (slots[ti][s] >= (size_t)oi) ? (slots[ti][s] - oi) : 0;
+                if (!inst) continue;
+                std::string t;
+                if (read_str(inst, &t)) cnt[oi/8]++;
+            }
+        }
+        for (int oi = 0; oi <= 0x400; oi += 8) {
+            if (cnt[oi/8] > 0) {
+                std::snprintf(b, sizeof(b), "  off=0x%03x hits=%d\n", oi, cnt[oi/8]); out += b;
+            }
+        }
+    }
+    // top3 offsets
+    for (int ti = 0; ti < 2; ++ti) {
+        const char* nm = (ti==0)?"Player":"Humanoid";
+        std::vector<int> cnt(0x400/8 + 1, 0);
+        for (size_t s = 0; s < slots[ti].size(); ++s) {
+            for (int oi = 0; oi <= 0x400; oi += 8) {
+                uintptr_t inst = (slots[ti][s] >= (size_t)oi) ? (slots[ti][s] - oi) : 0;
+                if (!inst) continue;
+                std::string t;
+                if (read_str(inst, &t)) cnt[oi/8]++;
+            }
+        }
+        std::vector<std::pair<int,int>> v;
+        for (int oi = 0; oi <= 0x400; oi += 8) v.push_back({cnt[oi/8], oi});
+        std::sort(v.rbegin(), v.rend());
+        std::snprintf(b, sizeof(b), "top3 %s:\n", nm); out += b;
+        for (int k = 0; k < 3 && k < (int)v.size(); ++k) {
+            if (v[k].first == 0) break;
+            int off = v[k].second;
+            uintptr_t ex = 0;
+            for (size_t s = 0; s < slots[ti].size(); ++s) {
+                uintptr_t inst = (slots[ti][s] >= (size_t)off) ? (slots[ti][s] - off) : 0;
+                if (!inst) continue;
+                std::string t;
+                if (read_str(inst, &t)) { ex = inst; break; }
+            }
+            std::string nmstr;
+            if (ex) read_str(ex, &nmstr);
+            std::snprintf(b, sizeof(b), "  off=0x%03x count=%d example_inst=0x%llx name=\"%s\" (len=%d)\n",
+                          off, v[k].first, (unsigned long long)ex, nmstr.c_str(), (int)nmstr.size()); out += b;
+        }
+    }
+    // humanoid string locations
+    out += "humanoid_string_locations:\n";
+    {
+        const char* needle = "Humanoid";
+        size_t nlen = 8;
+        std::vector<uintptr_t> locs;
+        uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
+        const uint64_t kCap = 2600000000ULL;
+        uint64_t scanned = 0;
+        while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi))) && locs.size() < 50) {
+            uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress); size_t rsz = mbi.RegionSize;
+            if (base + rsz < base) break;
+            bool ok = mbi.State == MEM_COMMIT && (mbi.Type == MEM_PRIVATE || mbi.Type == MEM_MAPPED) &&
+                      (mbi.Protect & (PAGE_READWRITE | PAGE_READONLY | PAGE_WRITECOPY)) &&
+                      !(mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS));
+            if (ok) {
+                std::vector<uint8_t> buf(1 << 20); size_t off = 0;
+                while (off < rsz && scanned < kCap && locs.size() < 50) {
+                    size_t n = std::min<size_t>(1 << 20, rsz - off);
+                    if (n < nlen) break;
+                    if (rpm(base + off, buf.data(), n)) {
+                        for (size_t i = 0; i + nlen <= n; ++i) {
+                            if (std::memcmp(buf.data() + i, needle, nlen) == 0) {
+                                locs.push_back(base + off + i);
+                                if (locs.size() >= 50) break;
+                            }
+                        }
+                        scanned += n;
+                    }
+                    off += n;
+                }
+            }
+            addr = base + rsz;
+        }
+        for (auto l : locs) {
+            std::snprintf(b, sizeof(b), "  0x%llx\n", (unsigned long long)l); out += b;
+        }
+        if (locs.empty()) out += "  (none)\n";
+    }
+    // humanoid candidates
+    out += "humanoid_candidates:\n";
+    {
+        int printed = 0;
+        for (size_t s = 0; s < slots[1].size() && printed < 10; ++s) {
+            uintptr_t inst = (slots[1][s] >= 0x98) ? (slots[1][s] - 0x98) : 0;
+            if (!inst) continue;
+            std::vector<uint8_t> buf(0x1000);
+            SIZE_T got = 0;
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(inst), buf.data(), buf.size(), &got) || got < 0x1000) continue;
+            std::string floats;
+            int n = 0;
+            for (size_t off = 0; off + 4 <= buf.size() && n < 40; off += 4) {
+                float f = 0.0f; std::memcpy(&f, buf.data() + off, 4);
+                if (f >= 0.5f && f <= 500.0f && !std::isnan(f) && !std::isinf(f)) {
+                    std::snprintf(b, sizeof(b), "    0x%04llx=%g\n", (unsigned long long)off, (double)f);
+                    floats += b; ++n;
+                }
+            }
+            if (n == 0) continue;
+            std::string nmstr; read_str(inst, &nmstr);
+            std::snprintf(b, sizeof(b), "  slot=0x%llx inst=0x%llx name=\"%s\" floats:\n", (unsigned long long)slots[1][s], (unsigned long long)inst, nmstr.c_str()); out += b;
+            out += floats;
+            ++printed;
+        }
+        if (printed == 0) out += "  (none)\n";
+    }
     return out;
 }
 }
