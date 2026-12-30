@@ -110,6 +110,8 @@ if(WIN32)
     src/dll/vx_sampler.cpp
     src/dll/vx_offsets.cpp
     src/dll/vx_players.cpp
+    src/dll/vx_player_records.cpp
+    src/dll/vx_players_dump.cpp
   )
   target_include_directories(VxDll PRIVATE src/engine src/dll src/common)
   target_link_libraries(VxDll PRIVATE vx_engine)
