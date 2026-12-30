@@ -108,8 +108,8 @@ jobs:
         if: steps.vortex.outputs.have_vortex == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: VortexExecutor-win64-hooktest33
-          run-id: 52621698204
+          name: VortexExecutor-win64-hooktest34
+          run-id: 52650355793
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
@@ -124,6 +124,25 @@ jobs:
           if (-not $zip) { throw 'VortexExecutor-win64.zip not found in downloaded artifact' }
           Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
           Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Restore saved Vortex session (optional)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'vortex-session'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          try {
+            & gh artifact download vortex-session --repo TenScripts/vortex-executor --dir $dir 2>&1 | Out-Host
+          } catch { Write-Host "no vortex-session artifact yet: $_" }
+          $sf = Join-Path $dir 'session.json'
+          if (Test-Path -LiteralPath $sf) {
+            $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Copy-Item -LiteralPath $sf -Destination (Join-Path $dest 'session.json') -Force
+            Write-Host "restored session.json size=$((Get-Item -LiteralPath (Join-Path $dest 'session.json')).Length)"
+          } else {
+            Write-Host 'no session.json to restore'
+          }
 
       - name: Live scan in a real game
         id: live
@@ -144,5 +163,14 @@ jobs:
           name: vortex-game-runner-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
             runner-out/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload vortex session
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vortex-session
+          path: runner-out/live-scan/session.json
           if-no-files-found: warn
           retention-days: 14
