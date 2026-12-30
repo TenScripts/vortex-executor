@@ -160,6 +160,23 @@ jobs:
           VORTEX_PASS: ${{ secrets.VORTEX_PASS }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          Write-Host "GH_VERSION: $(gh --version 2>&1 | Select-Object -First 1)"
+          $dir = Join-Path $env:RUNNER_TEMP 'vortex-session'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Write-Host "GH_DOWNLOAD_START"
+          & gh artifact download vortex-session --repo TenScripts/vortex-executor --dir $dir 2>&1 | Out-Host
+          Write-Host "GH_DOWNLOAD_EXIT=$LASTEXITCODE"
+          $sf = $null
+          if (Test-Path -LiteralPath $dir) { $sf = Get-ChildItem -Path $dir -Recurse -Filter 'session.json' -ErrorAction SilentlyContinue | Select-Object -First 1 }
+          Write-Host "FOUND_SESSION=$($sf.FullName) SIZE=$($sf.Length)"
+          if ($sf) {
+            $dest = Join-Path $env:LOCALAPPDATA 'Vortex'
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Copy-Item -LiteralPath $sf.FullName -Destination (Join-Path $dest 'session.json') -Force
+            Write-Host "PRE_RESTORED size=$($sf.Length)"
+          } else {
+            Write-Host "PRE_RESTORE_FAILED no session.json"
+          }
           & .\tools\runner\Live-VortexScan.ps1 -VortexExe $env:VORTEX_EXE -BinDir (Join-Path $PWD 'build\bin') -OutDir $env:OUT_DIR
 
       - name: Upload runner evidence
