@@ -3,6 +3,7 @@
 #include <cstring>
 #include <vector>
 #include <cstdio>
+#include <string>
 
 namespace vxb {
 namespace {
@@ -79,5 +80,20 @@ bool discover_player_rvas(uintptr_t* player_rva, uintptr_t* humanoid_rva) {
     *player_rva = pick(pcands);
     *humanoid_rva = pick(hcands);
     return (*player_rva != 0 || *humanoid_rva != 0);
+}
+
+bool dump_player_records() {
+    HMODULE mod = GetModuleHandleW(nullptr);
+    if (!mod) return false;
+    uintptr_t mb = reinterpret_cast<uintptr_t>(mod);
+    uintptr_t pr = 0, hr = 0;
+    if (!discover_player_rvas(&pr, &hr)) return false;
+    if (!pr || !hr) return false;
+    ClassRecordInfo pi, hi;
+    if (!read_class_record(mb, pr, &pi)) return false;
+    if (!read_class_record(mb, hr, &hi)) return false;
+    if (pi.name != "Player") return false;
+    if (hi.name != "Humanoid") return false;
+    return true;
 }
 }
