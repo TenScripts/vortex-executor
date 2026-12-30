@@ -225,7 +225,7 @@ std::string dump_players(const std::wstring& dir) {
                         for (size_t i = 0; i + 8 <= n; i += 8) {
                             uint64_t v = 0; std::memcpy(&v, buf.data() + i, 8);
                             for (int ti = 0; ti < 2; ++ti) {
-                                if (v == targets[ti] && slots[ti].size() < 500) slots[ti].push_back(base + off + i);
+                                if (v == targets[ti].va && slots[ti].size() < 500) slots[ti].push_back(base + off + i);
                             }
                         }
                         scanned += n;
@@ -295,7 +295,7 @@ std::string dump_players(const std::wstring& dir) {
         uintptr_t addr = 0; MEMORY_BASIC_INFORMATION mbi;
         const uint64_t kCap = 2600000000ULL;
         uint64_t scanned = 0;
-        while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi))) && locs.size() < 50) {
+        while (addr < 0x7ffffffff000ULL && VirtualQuery(reinterpret_cast<LPCVOID>(addr), &mbi, sizeof(mbi)) && locs.size() < 50) {
             uintptr_t base = reinterpret_cast<uintptr_t>(mbi.BaseAddress); size_t rsz = mbi.RegionSize;
             if (base + rsz < base) break;
             bool ok = mbi.State == MEM_COMMIT && (mbi.Type == MEM_PRIVATE || mbi.Type == MEM_MAPPED) &&
