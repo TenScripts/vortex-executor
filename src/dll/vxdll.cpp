@@ -126,11 +126,232 @@ void write_status(const std::wstring& dir, const char* state, unsigned long long
     s += "executor=Vortex\n";
     s += "version=" VX_VERSION_STRING "\n";
     s += "target=" VX_TARGET_VERSION "\n";
-    s += "pid=" + std::to_string(pid)  + "\n";
+    s += "pid=" + std::to_string(GetCurrentProcessId()) + "\n";
+    s += "state=" + std::string(state) + "\n";
     s += "runs=" + std::to_string(runs) + "\n";
-    s += "last_seq=" + std::to_string(last_seq)  + "\n";
-    s += "last_ok=" + std::to_string(static_cast<int>(last_ok)) + "\n";
-    s += "last_ms=" + std::to_string(last_ms, 3) + "\n";
-    s += "timeout_count=" + std::to_string(timeout_count) + "\n";
+    s += "last_seq=" + std::to_string(last_seq) + "\n";
+    s += std::string("last_ok=") + (last_ok ? "1" : "0") + "\n";
+    {
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "%.2f", last_ms);
+        s += "last_ms=" + std::string(buf) + "\n";
+    }
+    s += "timeouts=" + std::to_string(timeout_count) + "\n";
+    s += "heartbeat_ms=" + std::to_string(GetTickCount64()) + "\n";
+    s += "dll_base=" + hex_ptr(g_module) + "\n";
     s += "last_error=" + last_error + "\n";
-    std::string state_file = std::string("running
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"status.txt"), s);
+}
+
+DWORD WINAPI worker_thread(LPVOID) {
+    // One worker per process.  Manual mapping twice must not create two states.
+    std::wstring mutex_name = L"Local\\VortexExecWorker_" + std::to_wstring(GetCurrentProcessId());
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, mutex_name.c_str());
+    if (!mutex) return 0;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(mutex);
+        return 0;
+    }
+
+    Sleep(1500);
+
+    const std::wstring dir = vxipc::dir_for_pid(GetCurrentProcessId());
+    vxipc::ensure_dir(vxipc::temp_root());
+    vxipc::ensure_dir(dir);
+
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"req.seq"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"req.txt"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"out.txt"));
+    vxipc::delete_file(vxipc::path_in_dir(dir, L"status.txt"));
+
+    vx::Engine engine;
+    std::string init_error;
+    if (!engine.init(&init_error)) {
+        write_status(dir, "error", 0, 0, false, 0.0, 0, "engine init: " + init_error);
+        ReleaseMutex(mutex);
+        CloseHandle(mutex);
+        return 0;
+    }
+
+    unsigned long long runs = 0;
+    unsigned long long last_seq = 0;
+    unsigned long long timeout_count = 0;
+    bool last_ok = true;
+    double last_ms = 0.0;
+    std::string last_error;
+
+    write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+    unsigned long long last_status_tick = GetTickCount64();
+
+    vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.started"), "1");
+    {
+        vxb::ScanResult sr = vxb::scan();
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"scan.done"), "1");
+        vxb::write_diag(dir, sr, GetCurrentProcessId());
+        vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"diag.written"), "1");
+    }
+
+    // Offset bootstrap: read diag.txt next to VxDll.dll if present.
+    {
+        wchar_t modpath[MAX_PATH]; modpath[0] = 0;
+        if (g_module && GetModuleFileNameW(g_module, modpath, MAX_PATH)) {
+            std::wstring mp = modpath;
+            size_t slash = mp.find_last_of(L"\\/");
+            std::wstring dll_dir = (slash == std::wstring::npos) ? L"." : mp.substr(0, slash);
+            std::wstring diag_w = dll_dir + L"\\diag.txt";
+            int n = WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+            std::string diag_path;
+            if (n > 0) { diag_path.resize(n - 1); WideCharToMultiByte(CP_UTF8, 0, diag_w.c_str(), -1, diag_path.data(), n, nullptr, nullptr); }
+            vxb::OffsetTable ot;
+            bool loaded = !diag_path.empty() && vxb::load_diag(diag_path, ot);
+            bool all_required = loaded && ot.game_ptr && ot.players_ptr && ot.local_player_ptr && ot.character_ptr && ot.humanoid_ptr && ot.walkspeed != 0.0;
+            std::string msg;
+            if (all_required) msg = "real tree enabled (diag.txt loaded)\n";
+            else if (loaded) msg = "fake tree kept: diag.txt missing required keys\n";
+            else msg = "fake tree kept: no diag.txt next to VxDll.dll\n";
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"real_tree.txt"), msg);
+        }
+    }
+
+    vxb::publish_hook_meta(dir);
+
+    const std::wstring seq_path = vxipc::path_in_dir(dir, L"req.seq");
+    const std::wstring req_path = vxipc::path_in_dir(dir, L"req.txt");
+    const std::wstring out_path = vxipc::path_in_dir(dir, L"out.txt");
+
+    for (;;) {
+        std::string seq_text;
+        if (vxipc::read_file(seq_path, &seq_text, 128)) {
+            unsigned long long seq = vxipc::parse_u64(seq_text);
+            if (seq != 0 && seq != last_seq) {
+                last_seq = seq;
+                std::string script;
+                bool read_ok = vxipc::read_file(req_path, &script, 4 * 1024 * 1024);
+                vx::ExecResult result;
+                if (!read_ok) {
+                    result.ok = false;
+                    result.output = "[error] could not read request file\n";
+                    last_error = "could not read request file";
+                } else if (script.find("-- vx_world_probe") != std::string::npos) {
+                    result.ok = true;
+                    result.output = vxb::world_probe(dir);
+                    result.timed_out = false;
+                    result.elapsed_ms = 0.0;
+                    last_error = "";
+                } else {
+                    result = engine.execute(script, "=vortex", 15000);
+                    last_error = result.ok ? "" : "script error";
+                }
+                if (result.timed_out) ++timeout_count;
+                ++runs;
+                last_ok = result.ok;
+                last_ms = result.elapsed_ms;
+                write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+                last_status_tick = GetTickCount64();
+
+                vxipc::write_file_atomic(out_path, vxipc::make_output(seq, result.ok, result.output));
+            }
+        }
+
+        unsigned long long now = GetTickCount64();
+        if (now - last_status_tick >= 400) {
+            write_status(dir, "ready", runs, last_seq, last_ok, last_ms, timeout_count, last_error);
+            last_status_tick = now;
+        }
+
+        if (vxb::consume_diag_trigger(dir)) {
+            vxb::ScanResult sr = vxb::scan();
+            vxb::write_diag(dir, sr, GetCurrentProcessId());
+        }
+
+        if (vxb::consume_dump_lua_trigger(dir)) {
+            std::string dump = vxb::dump_lua();
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_lua.txt"), dump);
+        }
+
+        {
+            std::wstring sp = vxipc::path_in_dir(dir, L"sample.trigger");
+            if (vxipc::file_exists(sp)) {
+                vxipc::delete_file(sp);
+                vxb::sample_rip_histogram(dir, 40, 500);
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"sample.done"), "1");
+            }
+        }
+
+        if (vxb::consume_dump_hook_trigger(dir)) {
+            std::string dump = vxb::dump_hook();
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"dump_hook.txt"), dump);
+        }
+
+        if (vxb::consume_dump_parts_trigger(dir)) {
+            std::string dump = vxb::dump_parts(dir);
+            vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"parts_dump.txt"), dump);
+        }
+
+        // On-demand players dump: VxRun.exe --dump-players writes dump_players.trigger;
+        // we write players_dump.txt.
+        {
+            std::wstring pt = vxipc::path_in_dir(dir, L"dump_players.trigger");
+            if (vxipc::file_exists(pt)) {
+                vxipc::delete_file(pt);
+                std::string dump = vxb::dump_players(dir);
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"players_dump.txt"), dump);
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"players_dump.done"), "1");
+            }
+        }
+
+        // Hook toggle: VxRun --enable-hook / --disable-hook.
+        {
+            int ht = vxb::consume_hook_toggle(dir);
+            if (ht == 1) {
+                HMODULE mod = GetModuleHandleW(nullptr);
+                std::string before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
+                std::string prop_before = hex24(reinterpret_cast<uintptr_t>(mod) + 0x23ffd00);
+                if (!vxb::instance_hook_installed()) {
+                    vxb::install_instance_hook(reinterpret_cast<uintptr_t>(mod));
+                }
+                if (!vxb::property_hook_installed()) {
+                    vxb::install_property_hook(reinterpret_cast<uintptr_t>(mod));
+                }
+                vxb::set_instance_hook_enabled(true);
+                vxb::set_property_hook_enabled(true);
+                vxb::publish_hook_meta(dir);
+                std::string after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x2321420);
+                std::string prop_after = hex24(reinterpret_cast<uintptr_t>(mod) + 0x23ffd00);
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_patch.txt"),
+                                         "guard_before=" + before + "\nguard_after=" + after + "\n"
+                                         "prop_before=" + prop_before + "\nprop_after=" + prop_after + "\n");
+            } else if (ht == -1) {
+                vxb::set_instance_hook_enabled(false);
+                vxb::set_property_hook_enabled(false);
+                vxb::uninstall_instance_hook();
+                vxb::uninstall_property_hook();
+                vxb::publish_hook_meta(dir);
+            }
+        }
+
+        {
+            std::wstring st_path = vxipc::path_in_dir(dir, L"hook.self_test");
+            if (vxipc::file_exists(st_path) && vxb::instance_hook_enabled()) {
+                vxipc::delete_file(st_path);
+                std::string st_out = hook_self_test_run();
+                st_out += "self_test_hook_enabled=" + std::string(vxb::instance_hook_enabled() ? "1" : "0") + "\n";
+                vxipc::write_file_atomic(vxipc::path_in_dir(dir, L"hook_self_test.txt"), st_out);
+            }
+        }
+
+        Sleep(25);
+    }
+}
+
+}  // namespace
+
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_module = hModule;
+        register_unwind_tables(hModule);
+        HANDLE thread = CreateThread(nullptr, 0, worker_thread, nullptr, 0, nullptr);
+        if (thread) CloseHandle(thread);
+    }
+    return TRUE;
+}
