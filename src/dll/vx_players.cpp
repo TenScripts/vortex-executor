@@ -26,10 +26,40 @@ bool read_str(uintptr_t base, std::string* text) {
 }
 }
 
-std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t humanoid_rva,
-                                            int* raw_hits, int* name_passed) {
-    if (raw_hits) *raw_hits = 0;
-    if (name_passed) *name_passed = 0;
+bool discover_player_rvas(uintptr_t* player_rva, uintptr_t* humanoid_rva) {
+    if (!player_rva || !humanoid_rva) return false;
+    *player_rva = 0; *humanoid_rva = 0;
+    HMODULE mod = GetModuleHandleW(nullptr);
+    if (!mod) return false;
+    uintptr_t mb = reinterpret_cast<uintptr_t>(mod);
+    size_t msz = 0;
+    {
+        auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(mod);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return false;
+        auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(mb + dos->e_lfanew);
+        msz = nt->OptionalHeader.SizeOfImage;
+    }
+    for (uintptr_t off = 0; off + 0xb8 <= msz; off += 8) {
+        uintptr_t loc = mb + off;
+        uint64_t p = 0, l = 0;
+        if (!rpm(loc, &p, 8) || !rpm(loc + 8, &l, 8)) continue;
+        if (p < 0x10000 || l == 0 || l > 32) continue;
+        char namebuf[32] = {0};
+        if (!rpm(p, namebuf, static_cast<size_t>(l))) continue;
+        bool isPlayer = (l == 6 && std::memcmp(namebuf, "Player", 6) == 0);
+        bool isHumanoid = (l == 8 && std::memcmp(namebuf, "Humanoid", 8) == 0);
+        if (!isPlayer && !isHumanoid) continue;
+        std::vector<uint8_t> probe(0xb8);
+        if (!rpm(loc, probe.data(), probe.size())) continue;
+        uintptr_t rva = off;
+        if (isPlayer && *player_rva == 0) *player_rva = rva;
+        if (isHumanoid && *humanoid_rva == 0) *humanoid_rva = rva;
+        if (*player_rva && *humanoid_rva) return true;
+    }
+    return (*player_rva != 0 || *humanoid_rva != 0);
+}
+
+std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t humanoid_rva) {
     std::vector<PlayerHit> out;
     uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
     struct Target { const char* name; uintptr_t va; };
@@ -65,33 +95,113 @@ std::vector<PlayerHit> scan_player_instances(uintptr_t player_rva, uintptr_t hum
         }
         addr = base + rsz;
     }
-    if (raw_hits) *raw_hits = static_cast<int>(hits.size());
-
-    const int offsets[] = {0x98, 0x80, 0x88, 0x90, 0xa0, 0xa8, 0xb0, 0xb8};
     for (const auto& h : hits) {
-        if (out.size() >= 16) break;
-        int chosen_off = 0;
-        uintptr_t inst = 0;
-        bool kept = false;
-        for (int off : offsets) {
-            if (h.first < (size_t)off) continue;
-            uintptr_t cand = h.first - (size_t)off;
-            std::string t;
-            if (cand && read_str(cand, &t)) { inst = cand; chosen_off = off; kept = true; break; }
-        }
-        if (!kept) continue;
-        if (name_passed) ++(*name_passed);
+        if (out.size() >= 32) break;
         PlayerHit ph;
+        uint64_t cls = 0;
+        rpm(h.first, &cls, 8);
+        ph.cls = cls;
+        uintptr_t inst = 0;
+        {
+            std::string t;
+            uintptr_t cand = (h.first >= 0x98) ? (h.first - 0x98) : 0;
+            if (cand && read_str(cand, &t)) { inst = cand; }
+            else {
+                for (int off = 0x80; off <= 0xb0; off += 8) {
+                    if (off == 0x98) continue;
+                    uintptr_t c2 = (h.first >= (size_t)off) ? (h.first - off) : 0;
+                    std::string t2;
+                    if (c2 && read_str(c2, &t2)) { inst = c2; break; }
+                }
+            }
+            if (!inst) inst = (h.first >= 0x98) ? (h.first - 0x98) : 0;
+        }
         ph.instance = inst;
-        ph.cls = targets[h.second].va;
         if (inst) read_str(inst, &ph.name);
         ph.clsname = targets[h.second].name;
-        ph.slot_offset = chosen_off;
-        // dedup
-        bool dup = false;
-        for (const auto& e : out) if (e.instance == ph.instance) { dup = true; break; }
-        if (dup) continue;
         out.push_back(ph);
+    }
+    std::vector<PlayerHit> deduped;
+    std::vector<uintptr_t> seen;
+    for (const auto& ph : out) {
+        bool dup = false;
+        for (auto s : seen) if (s == ph.instance) { dup = true; break; }
+        if (dup) continue;
+        seen.push_back(ph.instance);
+        deduped.push_back(ph);
+        if (deduped.size() >= 16) break;
+    }
+    return deduped;
+}
+
+std::string dump_players(const std::wstring& dir) {
+    (void)dir;
+    std::string out;
+    char b[512];
+    uintptr_t pr = 0, hr = 0;
+    bool found = discover_player_rvas(&pr, &hr);
+    uintptr_t mb = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    std::snprintf(b, sizeof(b), "discover_ok=%d player_rva=0x%llx humanoid_rva=0x%llx module_base=0x%llx\n",
+                  found ? 1 : 0, (unsigned long long)pr, (unsigned long long)hr, (unsigned long long)mb);
+    out += b;
+    {
+        struct Rec { const char* name; uintptr_t rva; };
+        Rec recs[2] = { {"Player", pr}, {"Humanoid", hr} };
+        for (int i = 0; i < 2; ++i) {
+            if (!recs[i].rva) continue;
+            uint8_t rec[0xb8];
+            bool rok = rpm(mb + recs[i].rva, rec, sizeof(rec));
+            uint64_t nameptr = 0, namelen = 0, member_count = 0, property_count = 0, depth = 0;
+            if (rok) {
+                std::memcpy(&nameptr, rec, 8);
+                std::memcpy(&namelen, rec + 8, 8);
+                std::memcpy(&member_count, rec + 0x28, 8);
+                std::memcpy(&property_count, rec + 0x38, 8);
+                std::memcpy(&depth, rec + 0x48, 8);
+            }
+            std::string rname;
+            if (rok && nameptr && namelen >= 1 && namelen <= 64) {
+                std::vector<uint8_t> nb(static_cast<size_t>(namelen));
+                if (rpm(nameptr, nb.data(), nb.size())) {
+                    bool ok = true;
+                    for (size_t j = 0; j < nb.size(); ++j) if (nb[j] < 0x20 || nb[j] > 0x7e) { ok = false; break; }
+                    if (ok) rname.assign(reinterpret_cast<const char*>(nb.data()), nb.size());
+                }
+            }
+            std::snprintf(b, sizeof(b), "record %s rva=0x%llx nameptr=0x%llx namelen=%llu member_count=%llu property_count=%llu depth=%llu name=\"%s\"\n",
+                          recs[i].name, (unsigned long long)recs[i].rva, (unsigned long long)nameptr,
+                          (unsigned long long)namelen, (unsigned long long)member_count,
+                          (unsigned long long)property_count, (unsigned long long)depth, rname.c_str());
+            out += b;
+        }
+    }
+    if (!pr && !hr) { out += "no_player_or_humanoid_class_records\n"; return out; }
+    std::vector<PlayerHit> hits = scan_player_instances(pr, hr);
+    std::snprintf(b, sizeof(b), "hits=%d\n", (int)hits.size());
+    out += b;
+    for (const auto& h : hits) {
+        uintptr_t hit_addr = h.instance ? h.instance + 0x98 : 0;
+        std::snprintf(b, sizeof(b), "hit_addr=0x%llx %s instance=0x%llx cls=0x%llx name=%s\n",
+                      (unsigned long long)hit_addr, h.clsname.c_str(), (unsigned long long)h.instance,
+                      (unsigned long long)h.cls, h.name.c_str());
+        out += b;
+        std::vector<uint8_t> buf(0x1000);
+        SIZE_T got = 0;
+        if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<LPCVOID>(h.instance), buf.data(), buf.size(), &got) && got >= 0x1000) {
+            out += "  floats 0.5..500:\n";
+            int n = 0;
+            for (size_t off = 0; off + 4 <= buf.size() && n < 200; off += 4) {
+                float f = 0.0f;
+                std::memcpy(&f, buf.data() + off, 4);
+                if (f >= 0.5f && f <= 500.0f && !std::isnan(f) && !std::isinf(f)) {
+                    std::snprintf(b, sizeof(b), "    0x%04llx = %g\n", (unsigned long long)off, (double)f);
+                    out += b; ++n;
+                }
+            }
+            if (n == 0) out += "    (none)\n";
+        } else {
+            out += "  (instance memory not readable)\n";
+        }
     }
     return out;
 }
