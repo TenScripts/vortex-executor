@@ -35,20 +35,20 @@ jobs:
         id: vortex-cache
         uses: actions/cache/restore@v4
         with:
-          path: vortex-test\\Vortex.exe
+          path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
       - name: Stage Vortex 0.12.0
         id: vortex
         shell: pwsh
         env:
-          VORTEX_EXE: vortex-test\\Vortex.exe
-          VORTEX_HASH: e36e4da70963e03edee1caf4e5a478231f253a4106f25f7551240daa8165a932
-          VORTEX_WIN_TOKEN: ${{ secrets.VORTEX_WIN_TOKEN }}
+          VORTEX_EXE: vortex-test\Vortex.exe
+          VORTEX_HASH: e36e4da70963e03edee1caf4e5a478231f253a41062f5f7551240daa8165a932
           VORTEX_ARCHIVE_URL: ${{ inputs.vortex_archive_url }}
+          VORTEX_WIN_TOKEN: ${{ secrets.VORTEX_WIN_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path .\Vortex-test | Out-Null
+          New-Item -ItemType Directory -Force -Path .\vortex-test | Out-Null
           if (Test-Path -LiteralPath $env:VORTEX_EXE) {
             $item = Get-Item -LiteralPath $env:VORTEX_EXE
             $hash = (Get-FileHash -LiteralPath $env:VORTEX_EXE -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -57,25 +57,25 @@ jobs:
               Remove-Item -LiteralPath $env:VORTEX_EXE -Force
             }
           }
-          "if (not (Test-Path -LiteralPath $env:VORTEX_EXE) {
-            if ([string]::IsNullOrWhitespace($env:VORTEX_ARCHIVE_URL) -and [string]::IsNullOrWhitespace($env:VORTEX_WIN_TOKEN)) {
+          if (-not (Test-Path -LiteralPath $env:VORTEX_EXE)) {
+            if ([string]::IsNullOrWhiteSpace($env:VORTEX_ARCHIVE_URL) -and [string]::IsNullOrWhiteSpace($env:VORTEX_WIN_TOKEN)) {
               Write-Host '::notice::Vortex 0.12.0 is not in the Actions cache and no source is configured.'
               'have_vortex=false' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
               exit 0
             }
-            & .\ tools\Runner\Get-Vortex.ps1 -OutFile $env:VORTEX_EXE -ArchiveUrl $env:VORTEX_ARCHVE_URL -Token $env:VORTEX_WIN_TOKEN
-           }
+            & .\tools\runner\Get-Vortex.ps1 -OutFile $env:VORTEX_EXE -ArchiveUrl $env:VORTEX_ARCHIVE_URL -Token $env:VORTEX_WIN_TOKEN
+          }
           $item = Get-Item -LiteralPath $env:VORTEX_EXE
           $hash = (Get-FileHash -LiteralPath $env:VORTEX_EXE -Algorithm SHA256).Hash.ToLowerInvariant()
           Write-Host "ready Vortex.exe size=$($item.Length) sha256=$hash"
           if ($item.Length -ne 141386752 -or $hash -ne $env:VORTEX_HASH) { throw 'Vortex.exe checksum mismatch' }
           'have_vortex=true' | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
-     - name: Save Vortex 0.12.0 to Actions cache
+      - name: Save Vortex 0.12.0 to Actions cache
         if: steps.vortex.outputs.have_vortex == 'true' && steps.vortex-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: vortex-test\\Vortex.exe
+          path: vortex-test\Vortex.exe
           key: vortex-0.12.0-win64-e36e4da7
 
       - name: Download executor build hooktest45
@@ -87,7 +87,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: build\download
 
-     - name: Stage executor build hooktest45
+      - name: Stage executor build hooktest45
         if: steps.vortex.outputs.have_vortex == 'true'
         shell: pwsh
         run: |
@@ -95,7 +95,7 @@ jobs:
           $dir = Join-Path $PWD 'build\bin'
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
           $zip = Get-ChildItem -Path (Join-Path $PWD 'build\download') -Filter 'VortexExecutor-win64.zip' -Recurse | Select-Object -First 1
-           if (-not $zip) { throw 'VortexExecutor-win64.zip not found in downloaded artifact' }
+          if (-not $zip) { throw 'VortexExecutor-win64.zip not found in downloaded artifact' }
           Expand-Archive -Path $zip.FullName -DestinationPath $dir -Force
           Get-ChildItem -Path $dir | Select-Object Name, Length | Format-Table -AutoSize
 
@@ -106,17 +106,50 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $headers = @{ Authorization = "token $env:GITHUB_TOKEN"; 'User-Agent' = 'vortex-runner& '}
-          $art = Invoke-RestMethod -Uri "https://api.github.com/repos/TenScripts/vortex-executor/actions/artifacts?name=vortex-session&per_page=5" -HHaders $headers
+          $headers = @{ Authorization = "token $env:GITHUB_TOKEN"; 'User-Agent' = 'vortex-runner' }
+          $art = Invoke-RestMethod -Uri 'https://api.github.com/repos/TenScripts/vortex-executor/actions/artifacts?name=vortex-session&per_page=5' -Headers $headers
           $latest = $art.artifacts | Sort-Object created_at -Descending | Select-Object -First 1
           if ($latest) {
-            Write-Host "latest vortex-session artifact id=$($latest.id) created=$($latest.created_at) size=$($latest.size_in_bytes)"ˆ	š\H›Ú[‹T]	Ñ	ØÙ\ÜÚ[Û‹š\	Âˆ[›ÚÙKUÙX”™\]Y\İU\šH	]\İ˜\˜Ú]™WÙİÛ›ØYİ\›RXY\œÈ	XY\œÈSİ]š[H	š\U\ÙP˜\ÚXÔ\œÚ[™Âˆ^[™P\˜Ú]™HT]	š\Q\İ[˜][Û”]	ÑQ›Ü˜ÙBˆYˆ
-\İT]
-›Ú[‹T]	Ñ	ÜÙ\ÜÚ[Û‹šœÛÛ‰ÊJHÂˆÜš]KRÜİ	ÜÙ\ÜÚ[Û‹šœÛÛˆ™\İÜ™Y	ÂˆH[ÙHÂˆÜš]KRÜİ	Û›ÈÙ\ÜÚ[Û‹šœÛÛˆ[œÚYH\Y˜Xİ	ÂˆBˆH[ÙHÂˆÜš]KRÜİ	Û›È›Ü^\Ù\ÜÚ[Ûˆ\Y˜XİÈ›İ[™	ÂˆB‚ˆH˜[YNˆ[ˆØ[YBˆÚ[ˆÜÚˆ[‚ˆ“Ô•VÔÑTÔÒSÓ—Ô‘TÕÔ‘Qˆ	ŞÈ[œ]ËœÙ\ÜÚ[Û—ÚYOH	ÉÈ_Bˆ[ˆˆ	\œ›ÜXİ[Û”™Y™\™[˜ÙHH	ÔİÜ	ÂˆYˆ
-[›İ
-\İT]	İ›Ü^]\İ›Ü^™^IÊJHÂˆÜš]KRÜİ	Ó›ÈØXÚY›Ü^™^NÈİÛ›ØY[™Èœ›ÛHT“Yˆ›İšYY	ÂˆYˆ
-	[•“Ô•VĞTÒU‘WÕT“
-HÂˆ[›ÚÙKUÙX”™\]Y\İU\šH	[•“Ô•VĞTÒ‘WÕT“Sİ]š[H	İ›Ü^š\	ÈU\ÙP˜\ÚXÔ\œÚ[™Âˆ^[™P\˜Ú]™HT]	İ›Ü^š\	ÈQ\İ[˜][Û”]	İ›Ü^]\İ	ÈQ›Ü˜ÙBˆBˆBˆÜš]KRÜİ	Ó][˜Ú[™È›Ü^Ú]ÛÚË]\İZ[‹‹‰Âˆ	›ØÈHİ\T›ØÙ\ÜÈQš[T]	İ›Ü^]\İ›Ü^™^IÈT\ÜÕBˆİ\TÛY\TÙXÛÛ™ÈLŒˆYˆ
-[›İ	›ØË’\Ñ^]Y
-HÈ	›ØÈİÜT›ØÙ\ÜÈQ›Ü˜ÙHBˆÜš]KRÜİ	Õ›Ü^^]Y	Â‚ˆH˜[YNˆ\ØY^Y\œ×Ù[\ˆYˆ[œ]Ëœ^Y\œ×Ù[\İØ]Ú\ˆOHYBˆ\Ù\ÎˆXİ[ÛœËİ\ØYX\Y˜XİˆÚ]‚ˆ˜[YNˆ^Y\œËY[\IŞÈÚ]X‹œ[—Û[X™\ˆ_Bˆ]ˆ^Y\œ×Ù[\ˆY‹[›ËYš[\ËY›İ[™ˆØ\›‚‚ˆH˜[YNˆ\ØYÙ\ÜÚ[Ûˆ\Y˜XİˆYˆ[Ø^\Ê
-Bˆ\Ù\ÎˆXİ[ÛœËİ\ØYX\Y˜XİˆÚ]‚ˆ˜[YNˆ›Ü^\Ù\ÜÚ[Û‚ˆ]ˆÙ\ÜÚ[Û‹šœÛÛ‚ˆY‹[›ËYš[\ËY›İ[™ˆYÛ›Ü™B
+            $zip = Join-Path $PWD 'session.zip'
+            Invoke-WebRequest -Uri $latest.archive_download_url -Headers $headers -OutFile $zip -UseBasicParsing
+            Expand-Archive -Path $zip -DestinationPath $PWD -Force
+            if (Test-Path -LiteralPath (Join-Path $PWD 'session.json')) {
+              $appData = Join-Path $env:LOCALAPPDATA 'Vortex'
+              New-Item -ItemType Directory -Force -Path $appData | Out-Null
+              Copy-Item -LiteralPath (Join-Path $PWD 'session.json') -Destination (Join-Path $appData 'session.json') -Force
+              Write-Host 'session.json restored'
+            }
+          }
+
+      - name: Run game
+        if: steps.vortex.outputs.have_vortex == 'true'
+        shell: pwsh
+        env:
+          VORTEX_USER: ${{ secrets.VORTEX_USER }}
+          VORTEX_PASS: ${{ secrets.VORTEX_PASS }}
+          VORTEX_EXE: ${{ github.workspace }}\vortex-test\Vortex.exe
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & .\tools\runner\Live-VortexScan.ps1 -VortexExe $env:VORTEX_EXE -BinDir (Join-Path $PWD 'build\bin') -OutDir $env:RUNNER_TEMP\out
+          $out = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          if (Test-Path -LiteralPath (Join-Path $out 'live-scan\players_dump.txt')) {
+            Copy-Item -LiteralPath (Join-Path $out 'live-scan\players_dump.txt') -Destination (Join-Path $PWD 'players_dump.txt') -Force
+          }
+
+      - name: Upload players_dump.txt
+        if: steps.vortex.outputs.have_vortex == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: players-dump-${{ github.run_number }}
+          path: players_dump.txt
+          if-no-files-found: warn
+
+      - name: Upload session artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vortex-session
+          path: ${{ runner.temp }}\out\live-scan\session.json
+          if-no-files-found: ignore
+
